@@ -1233,23 +1233,25 @@
   <div class="auth-card">
     <div class="auth-title">
       <div class="brand-logo" style="width:36px;height:36px;font-size:14px;">1912</div>
-      <span>Connect to Live 1912 Server</span>
+      <span>UPPCL 1912 Live Dashboard</span>
     </div>
     <div class="auth-sub" id="authInfoMsg">
-      Zero consumer data is stored on GitHub. Sign in to stream live data &amp; close complaints securely via your local Flask + Cloudflare Tunnel bridge.
+      Authorized personnel only. Enter your access password to view live complaint analytics and actions.
     </div>
 
-    <label class="field-lbl" for="authApiUrl">Live Backend URL (Auto-detected from tunnel.json)</label>
-    <input type="text" id="authApiUrl" class="input" placeholder="https://xxxx.trycloudflare.com or http://127.0.0.1:5055" />
+    <div id="authUrlWrap" style="display:none;">
+      <label class="field-lbl" for="authApiUrl">Custom Server Override</label>
+      <input type="text" id="authApiUrl" class="input" placeholder="https://..." />
+    </div>
 
-    <label class="field-lbl" for="authPassword">Dashboard Access Password</label>
-    <input type="password" id="authPassword" class="input" placeholder="Enter your local server password" />
+    <label class="field-lbl" for="authPassword">Access Password</label>
+    <input type="password" id="authPassword" class="input" placeholder="Enter access password" autocomplete="current-password" />
 
     <div class="auth-err" id="authErr"></div>
 
     <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
-      <button class="btn btn-primary" id="btnAuthLogin" style="flex:1;justify-content:center;">🔓 Connect &amp; Unlock</button>
-      <button class="btn" id="btnAuthOffline" title="Browse a local CSV without backend connection">📂 Offline CSV</button>
+      <button class="btn btn-primary" id="btnAuthLogin" style="flex:1;justify-content:center;">🔓 Sign In</button>
+      <button class="btn" id="btnAuthOffline" title="Browse a local CSV without live connection">📂 Offline CSV</button>
     </div>
   </div>
 </div>
@@ -1454,7 +1456,9 @@
   }
 
   function openAuthOverlay(msg = '') {
-    document.getElementById('authApiUrl').value = API_BASE || localStorage.getItem('uppcl_live_api_url') || 'http://127.0.0.1:5055';
+    const wrap = document.getElementById('authUrlWrap');
+    if (wrap) wrap.style.display = 'none';
+    document.getElementById('authApiUrl').value = '';
     document.getElementById('authErr').textContent = msg;
     document.getElementById('authOverlay').classList.add('open');
     setTimeout(() => document.getElementById('authPassword').focus(), 80);
@@ -1463,16 +1467,29 @@
     document.getElementById('authOverlay').classList.remove('open');
   }
 
+  // Hidden admin shortcut (Ctrl+Shift+U) if you ever need to override the server URL manually
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey && e.shiftKey && e.key.toUpperCase() === 'U' && document.getElementById('authOverlay').classList.contains('open')) {
+      const wrap = document.getElementById('authUrlWrap');
+      const showing = wrap.style.display !== 'none';
+      wrap.style.display = showing ? 'none' : 'block';
+      if (!showing) document.getElementById('authApiUrl').value = API_BASE || '';
+    }
+  });
+
   async function doLogin() {
-    const urlInput = document.getElementById('authApiUrl').value.trim().replace(/\/+$/, '');
+    const manualUrl = document.getElementById('authApiUrl').value.trim().replace(/\/+$/, '');
     const pwd = document.getElementById('authPassword').value;
     const errEl = document.getElementById('authErr');
-    if (!urlInput) { errEl.textContent = 'Enter a valid Live Backend URL.'; return; }
-    if (!pwd) { errEl.textContent = 'Enter dashboard access password.'; return; }
+    if (!pwd) { errEl.textContent = 'Enter access password.'; return; }
 
-    errEl.textContent = 'Connecting...';
-    API_BASE = urlInput;
-    localStorage.setItem('uppcl_live_api_url', API_BASE);
+    errEl.textContent = 'Verifying...';
+    if (manualUrl) {
+      API_BASE = manualUrl;
+      localStorage.setItem('uppcl_live_api_url', API_BASE);
+    } else if (!API_BASE) {
+      API_BASE = await discoverApiUrl();
+    }
 
     try {
       const res = await fetch(`${API_BASE}/api/login`, {
@@ -1482,7 +1499,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token) {
-        errEl.textContent = data.error || `Login failed (HTTP ${res.status})`;
+        errEl.textContent = data.error || `Sign in failed (HTTP ${res.status})`;
         return;
       }
       AUTH_TOKEN = data.token;
@@ -1494,7 +1511,7 @@
       await fetchLiveData(true);
       restartPolling();
     } catch (e) {
-      errEl.textContent = `Cannot reach server (${API_BASE}). Make sure uppcl_1912_live_server.py & Cloudflare Tunnel are running.`;
+      errEl.textContent = 'Live server is currently offline. Please ensure the host service is running.';
     }
   }
 
@@ -1588,7 +1605,7 @@
   function openCloseModal(rows) {
     if (!rows || !rows.length) { showToast('Select at least one complaint to close'); return; }
     if (OFFLINE_MODE || !AUTH_TOKEN) {
-      showToast('Connect to the Live Flask Server first (click 🔐) to close complaints.');
+      showToast('Sign in to the Live Server first (click 🔐) to close complaints.');
       openAuthOverlay('Sign in to execute live complaint closures.');
       return;
     }
