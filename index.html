@@ -1047,6 +1047,7 @@
       </select>
 
       <button class="btn btn-warn" id="btnSync1912" title="Fetch fresh complaints incrementally from live 1912 portal">🔄 Sync 1912</button>
+      <button class="btn btn-danger" id="btnOpenBulkCenter" title="Paste Complaint Numbers or close filtered tickets in bulk">⚡ Bulk Close</button>
       <input type="file" id="csvUpload" accept=".csv" hidden />
       <button class="btn" id="btnLoadCsv" title="Load a local 1912 CSV offline">📂 CSV</button>
       <button class="btn btn-primary" id="btnExportAllCsv">⬇ All CSV</button>
@@ -1183,26 +1184,88 @@
   </div>
 </div>
 
-<!-- COMPLAINT CLOSE MODAL -->
+<!-- COMPLAINT CLOSE / BULK CLOSER MODAL -->
 <div class="modal-overlay" id="closeModal" aria-hidden="true" style="z-index:160;">
-  <div class="modal-box close-modal-box">
+  <div class="modal-box" style="width:min(780px,96vw);max-height:92vh;">
     <div class="modal-header">
       <div>
-        <div class="modal-title" id="closeModalTitle">Close Complaint</div>
-        <div class="modal-sub" id="closeModalSub">Executes directly via your authenticated 1912 portal bridge</div>
+        <div class="modal-title" id="closeModalTitle">Action Details — Close / Bulk Close</div>
+        <div class="modal-sub" id="closeModalSub">Matches 1912.uppcl.org FormId=3553 Action Details with live bulk progress &amp; audit logging</div>
       </div>
       <button class="close-x" id="closeModalX">✕</button>
     </div>
-    <div style="padding:18px 20px;overflow-y:auto;">
-      <div id="closeTargetsPreview" style="font-size:0.78rem;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);max-height:95px;overflow-y:auto;font-family:var(--font-mono);"></div>
+    <div style="padding:16px 20px;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+        <span class="field-lbl" style="margin:0;">Target Tickets (<span id="closeTargetCount">0</span>)</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" id="btnTogglePasteTargets">📋 Paste Complaint Nos</button>
+          <button type="button" class="btn btn-sm" id="btnUseFilteredTargets" title="Queue all currently filtered complaints">🎯 Load All Filtered</button>
+        </div>
+      </div>
 
-      <label class="field-lbl" for="closeStatusSel">Portal Action Status (Control 31629)</label>
-      <select id="closeStatusSel" class="select">
-        <option value="CC">CC — COMPLAINT CLOSE</option>
-        <option value="CP">CP — COMPLAINT PENDING</option>
+      <div id="pasteTargetsWrap" style="display:none;margin-bottom:10px;padding:10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
+        <textarea id="pasteTargetsTxt" class="input" rows="3" placeholder="Paste Complaint Numbers (one per line, comma, or Excel column)... e.g.&#10;KS08082604055&#10;KS10092603284"></textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:8px;flex-wrap:wrap;">
+          <span id="pasteTargetsStat" style="font-size:0.74rem;color:var(--text-muted);">Paste complaint numbers and click Apply</span>
+          <button type="button" class="btn btn-primary btn-sm" id="btnApplyPastedTargets">✔ Apply Pasted List</button>
+        </div>
+      </div>
+
+      <div id="closeTargetsPreview" style="font-size:0.76rem;padding:9px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);max-height:88px;overflow-y:auto;font-family:var(--font-mono);"></div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:10px;">
+        <div>
+          <label class="field-lbl" for="closeTransferSel">Is Transfer Case?</label>
+          <select id="closeTransferSel" class="select">
+            <option value="No" selected>No</option>
+            <option value="Yes">Yes</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-lbl" for="closeCallAttendSel">Call Attend *</label>
+          <select id="closeCallAttendSel" class="select">
+            <option value="Yes" selected>Yes</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-lbl" for="closeStatusSel">Complaint Status *</label>
+          <select id="closeStatusSel" class="select">
+            <option value="CC" selected>COMPLAINT CLOSE</option>
+            <option value="CP">COMPLAINT PENDING</option>
+          </select>
+        </div>
+        <div id="closeStatusSubWrap">
+          <label class="field-lbl" for="closeCloseStatusSel">Close Status *</label>
+          <select id="closeCloseStatusSel" class="select">
+            <option value="Accept" selected>Accept</option>
+            <option value="Reject">Reject</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;">
+        <label class="field-lbl" for="closeActionRemarkSel" style="margin:0;">Complaint Action Remarks * (Portal Dropdown)</label>
+        <button type="button" class="btn btn-sm" id="btnFetchLiveOpts" title="Reads live dropdown options directly from 1912.uppcl.org for the first target ticket">🔄 Fetch Live Options from 1912</button>
+      </div>
+      <select id="closeActionRemarkSel" class="select" style="margin-top:5px;">
+        <option value="Resolved : Supply reconnected after payment verification.">Resolved : Supply reconnected after payment verification.</option>
+        <option value="Payment Updated in RMS : Reconnection completed.">Payment Updated in RMS : Reconnection completed.</option>
+        <option value="Reconnected but wiring Issue at Consumer Level.">Reconnected but wiring Issue at Consumer Level.</option>
+        <option value="Duplicate Complaint : Same Issue Already Registered Under Another Complaint Number">Duplicate Complaint : Same Issue Already Registered Under Another Complaint Number</option>
+        <option value="Other">Other (opens Complaint Status Remarks* textbox)</option>
       </select>
 
-      <label class="field-lbl" for="closeRemarksTxt">Closing / Resolution Remarks</label>
+      <div id="bulkFallbackWrap" style="margin-top:8px;">
+        <label class="field-lbl" for="closeFallbackSel">If a Bulk Ticket Has Different Dropdown Options (Mixed Sub-Types)</label>
+        <select id="closeFallbackSel" class="select">
+          <option value="other" selected>Auto-select "Other" &amp; submit Complaint Status Remarks (Recommended)</option>
+          <option value="best_match">Pick closest keyword match in that ticket's dropdown</option>
+          <option value="skip">Skip ticket safely without closing</option>
+        </select>
+      </div>
+
+      <label class="field-lbl" for="closeRemarksTxt">Complaint Status Remarks * (Required for "Other" / Pending)</label>
       <div class="preset-chips" id="presetChips">
         <button type="button" class="chip">Supply restored &amp; meter terminal tightened</button>
         <button type="button" class="chip">Meter resealing &amp; wire rectification done</button>
@@ -1210,16 +1273,28 @@
         <button type="button" class="chip">Smart meter RC pushed &amp; supply restored</button>
         <button type="button" class="chip">Issue verified &amp; resolved at site</button>
       </div>
-      <textarea id="closeRemarksTxt" class="input" rows="3" placeholder="Enter closing remarks to submit on 1912.uppcl.org..."></textarea>
+      <textarea id="closeRemarksTxt" class="input" rows="2" placeholder="Enter Complaint Status Remarks (used whenever 'Other' or textarea is displayed)..."></textarea>
 
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px;">
         <label style="display:flex;align-items:center;gap:8px;font-size:0.8rem;font-weight:600;cursor:pointer;">
           <input type="checkbox" id="closeDryRunChk" checked style="width:16px;height:16px;accent-color:#f59e0b;" />
-          Dry-Run Test (fills portal form without clicking final Save)
+          Dry-Run Test (fills all portal dropdowns without clicking Save)
         </label>
-        <div style="display:flex;gap:8px;">
-          <button class="btn" id="closeCancelBtn">Cancel</button>
-          <button class="btn btn-danger" id="closeSubmitBtn">Execute Close</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-warn btn-sm" id="closeStopBtn" style="display:none;">🛑 Stop Bulk Job</button>
+          <button type="button" class="btn btn-sm" id="closeExportResBtn" style="display:none;">⬇ Export Results CSV</button>
+          <button type="button" class="btn" id="closeCancelBtn">Close</button>
+          <button type="button" class="btn btn-danger" id="closeSubmitBtn">Run Dry-Run Test</button>
+        </div>
+      </div>
+
+      <div id="closeProgressWrap" style="display:none;margin-top:12px;">
+        <div style="display:flex;justify-content:space-between;font-size:0.75rem;font-weight:700;margin-bottom:4px;">
+          <span id="closeProgText">Starting...</span>
+          <span id="closeProgPct">0%</span>
+        </div>
+        <div style="height:10px;border-radius:999px;background:var(--pill-bg);overflow:hidden;">
+          <div id="closeProgBar" style="height:100%;width:0%;background:linear-gradient(90deg,#0ea5e9,#10b981);transition:width 0.25s;"></div>
         </div>
       </div>
 
@@ -1602,81 +1677,212 @@
     return ALL_RECORDS.filter(r => SELECTED_CNOS.has(r.COMPLAINT_NO));
   }
 
-  function openCloseModal(rows) {
-    if (!rows || !rows.length) { showToast('Select at least one complaint to close'); return; }
+  let CLOSE_POLL_TIMER = null;
+  let LAST_CLOSE_RESULTS = [];
+
+  function syncCloseFormVisibility() {
+    const isClose = document.getElementById('closeStatusSel').value === 'CC';
+    document.getElementById('closeStatusSubWrap').style.display = isClose ? 'block' : 'none';
+    document.getElementById('bulkFallbackWrap').style.display = CLOSE_TARGET_ROWS.length > 1 ? 'block' : 'none';
+    const dryRun = document.getElementById('closeDryRunChk').checked;
+    const btn = document.getElementById('closeSubmitBtn');
+    if (!CLOSE_POLL_TIMER) {
+      btn.textContent = dryRun
+        ? `Run Dry-Run (${CLOSE_TARGET_ROWS.length})`
+        : `Submit ${isClose ? 'Close' : 'Pending'} (${CLOSE_TARGET_ROWS.length})`;
+    }
+  }
+
+  function refreshCloseTargetsUI() {
+    document.getElementById('closeTargetCount').textContent = CLOSE_TARGET_ROWS.length;
+    document.getElementById('closeModalTitle').textContent =
+      CLOSE_TARGET_ROWS.length === 1
+        ? `Action Details: ${CLOSE_TARGET_ROWS[0].COMPLAINT_NO}`
+        : `Bulk Action Details (${CLOSE_TARGET_ROWS.length} Tickets)`;
+    if (!CLOSE_TARGET_ROWS.length) {
+      document.getElementById('closeTargetsPreview').innerHTML =
+        '<span style="color:var(--text-muted)">No tickets queued yet — click "📋 Paste Complaint Nos" or "🎯 Load All Filtered".</span>';
+    } else {
+      const shown = CLOSE_TARGET_ROWS.slice(0, 80);
+      const more = CLOSE_TARGET_ROWS.length > 80 ? `<br><em>...and ${CLOSE_TARGET_ROWS.length - 80} more tickets</em>` : '';
+      document.getElementById('closeTargetsPreview').innerHTML = shown
+        .map(r => `• <strong>${escHtml(r.COMPLAINT_NO)}</strong> (ID:${escHtml(r.Internal_ID || '?')}) — ${escHtml(r.CONSUMER_NAME || 'Unknown')} [${escHtml(r.SUBSTATION || '-')}]`)
+        .join('<br>') + more;
+    }
+    syncCloseFormVisibility();
+  }
+
+  function openCloseModal(rows, showPasteBox = false) {
     if (OFFLINE_MODE || !AUTH_TOKEN) {
       showToast('Sign in to the Live Server first (click 🔐) to close complaints.');
       openAuthOverlay('Sign in to execute live complaint closures.');
       return;
     }
-    CLOSE_TARGET_ROWS = rows;
-    document.getElementById('closeModalTitle').textContent =
-      rows.length === 1 ? `Close Complaint: ${rows[0].COMPLAINT_NO}` : `Bulk Close ${rows.length} Complaints`;
-    document.getElementById('closeTargetsPreview').innerHTML = rows
-      .map(r => `• <strong>${escHtml(r.COMPLAINT_NO)}</strong> (ID: ${escHtml(r.Internal_ID || '?')}) — ${escHtml(r.CONSUMER_NAME)} [${escHtml(r.SUBSTATION)}]`)
-      .join('<br>');
+    CLOSE_TARGET_ROWS = Array.isArray(rows) ? [...rows] : [];
+    document.getElementById('pasteTargetsWrap').style.display = showPasteBox ? 'block' : 'none';
     document.getElementById('closeResultsBox').style.display = 'none';
     document.getElementById('closeResultsBox').innerHTML = '';
+    document.getElementById('closeProgressWrap').style.display = 'none';
+    document.getElementById('closeExportResBtn').style.display = 'none';
+    document.getElementById('closeStopBtn').style.display = 'none';
     document.getElementById('closeSubmitBtn').disabled = false;
-    document.getElementById('closeSubmitBtn').textContent =
-      document.getElementById('closeDryRunChk').checked ? 'Run Dry-Run Test' : `Submit Close (${rows.length})`;
+    refreshCloseTargetsUI();
     document.getElementById('closeModal').classList.add('open');
   }
 
   function closeCloseModal() {
+    if (CLOSE_POLL_TIMER) { clearInterval(CLOSE_POLL_TIMER); CLOSE_POLL_TIMER = null; }
     document.getElementById('closeModal').classList.remove('open');
   }
 
+  async function fetchLivePortalOptions() {
+    if (!CLOSE_TARGET_ROWS.length) { showToast('Add at least 1 target complaint first.'); return; }
+    const btn = document.getElementById('btnFetchLiveOpts');
+    const first = CLOSE_TARGET_ROWS[0];
+    btn.disabled = true;
+    btn.textContent = '⏳ Reading 1912...';
+    try {
+      const res = await apiFetch('/api/close-options', {
+        method: 'POST',
+        body: JSON.stringify({
+          complaint_no: first.COMPLAINT_NO,
+          internal_id: first.Internal_ID,
+          is_transfer: document.getElementById('closeTransferSel').value,
+          call_attend: document.getElementById('closeCallAttendSel').value,
+          status_code: document.getElementById('closeStatusSel').value,
+          close_status: document.getElementById('closeCloseStatusSel').value,
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const opts = data.options || [];
+      if (!opts.length) { showToast('No options returned from portal.'); return; }
+      const sel = document.getElementById('closeActionRemarkSel');
+      sel.innerHTML = opts.map(o => `<option value="${escHtml(o.text)}">${escHtml(o.text)}</option>`).join('');
+      showToast(`Loaded ${opts.length} live portal options for ${first.COMPLAINT_NO}`);
+    } catch (e) {
+      showToast('Could not fetch live options: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🔄 Fetch Live Options from 1912';
+    }
+  }
+
   async function submitCloseRequest() {
+    if (!CLOSE_TARGET_ROWS.length) { showToast('No complaints queued to close.'); return; }
+    const isTransfer = document.getElementById('closeTransferSel').value;
+    const callAttend = document.getElementById('closeCallAttendSel').value;
     const statusCode = document.getElementById('closeStatusSel').value;
-    const remarks = document.getElementById('closeRemarksTxt').value.trim();
+    const closeStatus = document.getElementById('closeCloseStatusSel').value;
+    const actionRemark = document.getElementById('closeActionRemarkSel').value;
+    const statusRemarks = document.getElementById('closeRemarksTxt').value.trim();
+    const fallbackMode = document.getElementById('closeFallbackSel').value;
     const dryRun = document.getElementById('closeDryRunChk').checked;
 
-    if (!remarks) { showToast('Please enter closing remarks first.'); return; }
-    if (!dryRun && !confirm(`Confirm LIVE ${statusCode} submission on 1912.uppcl.org for ${CLOSE_TARGET_ROWS.length} complaint(s)?`)) {
+    if (actionRemark.toLowerCase() === 'other' && !statusRemarks) {
+      showToast('Enter Complaint Status Remarks when "Other" is selected.');
+      document.getElementById('closeRemarksTxt').focus();
+      return;
+    }
+    if (!dryRun && !confirm(
+      `Confirm LIVE ${statusCode === 'CC' ? 'COMPLAINT CLOSE (' + closeStatus + ')' : 'COMPLAINT PENDING'} on 1912.uppcl.org for ${CLOSE_TARGET_ROWS.length} ticket(s)?`
+    )) {
       return;
     }
 
     const btn = document.getElementById('closeSubmitBtn');
+    const stopBtn = document.getElementById('closeStopBtn');
+    const expBtn = document.getElementById('closeExportResBtn');
+    const progWrap = document.getElementById('closeProgressWrap');
+    const progBar = document.getElementById('closeProgBar');
+    const progText = document.getElementById('closeProgText');
+    const progPct = document.getElementById('closeProgPct');
     const resBox = document.getElementById('closeResultsBox');
+
     btn.disabled = true;
-    btn.textContent = dryRun ? 'Running Dry-Run...' : 'Closing on 1912 Portal...';
+    btn.textContent = dryRun ? 'Running Dry-Run...' : 'Processing Bulk Job...';
+    stopBtn.style.display = 'inline-flex';
+    expBtn.style.display = 'none';
+    progWrap.style.display = 'block';
+    progBar.style.width = '2%';
+    progText.textContent = `Starting job for ${CLOSE_TARGET_ROWS.length} ticket(s)...`;
+    progPct.textContent = '0%';
     resBox.style.display = 'block';
-    resBox.innerHTML = 'Sending request to local Playwright/1912 bridge...';
+    resBox.innerHTML = 'Queued on local 1912 Playwright bridge...';
+    LAST_CLOSE_RESULTS = [];
 
     try {
       const payload = {
+        is_transfer: isTransfer,
+        call_attend: callAttend,
         status_code: statusCode,
-        remarks,
+        close_status: closeStatus,
+        action_remark: actionRemark,
+        status_remarks: statusRemarks,
+        fallback_mode: fallbackMode,
         dry_run: dryRun,
         complaints: CLOSE_TARGET_ROWS.map(r => ({
           complaint_no: r.COMPLAINT_NO,
           internal_id: r.Internal_ID
         }))
       };
-      const res = await apiFetch('/api/close', { method: 'POST', body: JSON.stringify(payload) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const startRes = await apiFetch('/api/close', { method: 'POST', body: JSON.stringify(payload) });
+      const startData = await startRes.json();
+      if (!startRes.ok || !startData.job_id) throw new Error(startData.error || `HTTP ${startRes.status}`);
 
-      const lines = (data.results || []).map(x => `${x.ok ? '✅' : '❌'} ${escHtml(x.complaint_no)} → ${escHtml(x.message)}`);
-      resBox.innerHTML = lines.join('<br>') || 'Completed.';
-      showToast(dryRun ? 'Dry-Run completed (nothing submitted)' : `Processed ${data.closed_count || 0} closure(s)`);
+      const jobId = startData.job_id;
+      const pollJob = async () => {
+        try {
+          const stRes = await apiFetch(`/api/close-status?job_id=${encodeURIComponent(jobId)}`);
+          const st = await stRes.json();
+          if (!stRes.ok || !st.ok) return;
 
-      if (!dryRun && (data.closed_count || 0) > 0) {
-        (data.results || []).forEach(x => { if (x.ok) SELECTED_CNOS.delete(x.complaint_no); });
-        updateBulkBar();
-        await fetchLiveData(true);
-        if (document.getElementById('drillModal').classList.contains('open')) {
-          const valid = new Set(ALL_RECORDS.map(r => r.COMPLAINT_NO));
-          MODAL_BASE_ROWS = MODAL_BASE_ROWS.filter(r => valid.has(r.COMPLAINT_NO));
-          renderModalBody();
-        }
-      }
+          const total = Math.max(1, st.total || 1);
+          const done = st.processed || 0;
+          const pct = Math.round((done / total) * 100);
+          progBar.style.width = `${pct}%`;
+          progPct.textContent = `${pct}%`;
+          progText.textContent =
+            `${st.status.toUpperCase()} | ${done}/${st.total} (✅ ${st.succeeded} | ❌ ${st.failed} | ⏭ ${st.skipped})` +
+            (st.current_complaint ? ` — Working: ${st.current_complaint}` : '');
+
+          LAST_CLOSE_RESULTS = st.results || [];
+          resBox.innerHTML = LAST_CLOSE_RESULTS
+            .map(x => `${x.ok ? '✅' : (x.skipped ? '⏭' : '❌')} <strong>${escHtml(x.complaint_no)}</strong> → ${escHtml(x.message)}`)
+            .join('<br>') || (st.error ? `<span style="color:#ef4444">${escHtml(st.error)}</span>` : 'Running...');
+          resBox.scrollTop = resBox.scrollHeight;
+
+          if (st.status !== 'running') {
+            clearInterval(CLOSE_POLL_TIMER);
+            CLOSE_POLL_TIMER = null;
+            btn.disabled = false;
+            stopBtn.style.display = 'none';
+            expBtn.style.display = LAST_CLOSE_RESULTS.length ? 'inline-flex' : 'none';
+            syncCloseFormVisibility();
+            showToast(dryRun ? `Dry-Run done (${st.succeeded}/${st.total} OK)` : `Bulk Close finished: ${st.succeeded} closed, ${st.failed} failed`);
+
+            if (!dryRun && st.succeeded > 0) {
+              LAST_CLOSE_RESULTS.forEach(x => { if (x.ok) SELECTED_CNOS.delete(x.complaint_no); });
+              updateBulkBar();
+              await fetchLiveData(true);
+              if (document.getElementById('drillModal').classList.contains('open')) {
+                const valid = new Set(ALL_RECORDS.map(r => r.COMPLAINT_NO));
+                MODAL_BASE_ROWS = MODAL_BASE_ROWS.filter(r => valid.has(r.COMPLAINT_NO));
+                renderModalBody();
+              }
+            }
+          }
+        } catch (_) {}
+      };
+
+      if (CLOSE_POLL_TIMER) clearInterval(CLOSE_POLL_TIMER);
+      CLOSE_POLL_TIMER = setInterval(pollJob, 1000);
+      pollJob();
     } catch (e) {
-      resBox.innerHTML = `<span style="color:#ef4444">ERROR: ${escHtml(e.message)}</span>`;
-    } finally {
       btn.disabled = false;
-      btn.textContent = dryRun ? 'Run Dry-Run Test' : `Submit Close (${CLOSE_TARGET_ROWS.length})`;
+      stopBtn.style.display = 'none';
+      syncCloseFormVisibility();
+      resBox.innerHTML = `<span style="color:#ef4444">ERROR: ${escHtml(e.message)}</span>`;
     }
   }
 
@@ -2155,15 +2361,60 @@
   document.getElementById('modalXlsxBtn').addEventListener('click', () => exportRecordsExcel(`UPPCL_1912_${MODAL_TITLE_TEXT}`, MODAL_VIEW_ROWS, 'Selected'));
   document.getElementById('modalCloseAllShown').addEventListener('click', () => {
     const selInModal = MODAL_VIEW_ROWS.filter(r => SELECTED_CNOS.has(r.COMPLAINT_NO));
-    openCloseModal(selInModal.length ? selInModal : MODAL_VIEW_ROWS.slice(0, 25));
+    openCloseModal(selInModal.length ? selInModal : MODAL_VIEW_ROWS);
   });
 
+  document.getElementById('btnOpenBulkCenter').addEventListener('click', () => {
+    const sel = getSelectedRecords();
+    openCloseModal(sel.length ? sel : [], sel.length === 0);
+  });
+  document.getElementById('btnTogglePasteTargets').addEventListener('click', () => {
+    const w = document.getElementById('pasteTargetsWrap');
+    w.style.display = w.style.display === 'none' ? 'block' : 'none';
+  });
+  document.getElementById('btnUseFilteredTargets').addEventListener('click', () => {
+    if (!FILTERED.length) { showToast('No filtered complaints available.'); return; }
+    CLOSE_TARGET_ROWS = [...FILTERED];
+    refreshCloseTargetsUI();
+    showToast(`Loaded ${CLOSE_TARGET_ROWS.length} filtered complaints into Bulk Close queue`);
+  });
+  document.getElementById('btnApplyPastedTargets').addEventListener('click', () => {
+    const raw = document.getElementById('pasteTargetsTxt').value || '';
+    const tokens = [...new Set(raw.split(/[\r\n,\t; ]+/).map(s => s.trim()).filter(Boolean))];
+    if (!tokens.length) { showToast('Paste at least one Complaint Number.'); return; }
+    const byCno = new Map(ALL_RECORDS.map(r => [r.COMPLAINT_NO.toUpperCase(), r]));
+    const matched = [];
+    let missing = 0;
+    tokens.forEach(t => {
+      const hit = byCno.get(t.toUpperCase());
+      if (hit) matched.push(hit);
+      else {
+        missing++;
+        matched.push({ COMPLAINT_NO: t, Internal_ID: /^\d+$/.test(t) ? t : '', CONSUMER_NAME: '(Not in active grid)', SUBSTATION: '-' });
+      }
+    });
+    CLOSE_TARGET_ROWS = matched;
+    document.getElementById('pasteTargetsStat').textContent = `Parsed ${tokens.length} unique | Matched: ${tokens.length - missing} | Missing: ${missing}`;
+    refreshCloseTargetsUI();
+    showToast(`Queued ${matched.length} complaint(s) for Bulk Close`);
+  });
+  document.getElementById('closeStatusSel').addEventListener('change', syncCloseFormVisibility);
+  document.getElementById('closeDryRunChk').addEventListener('change', syncCloseFormVisibility);
+  document.getElementById('btnFetchLiveOpts').addEventListener('click', fetchLivePortalOptions);
+  document.getElementById('closeStopBtn').addEventListener('click', async () => {
+    try {
+      await apiFetch('/api/close-stop', { method: 'POST', body: '{}' });
+      showToast('Stop requested — halting after current complaint...');
+    } catch (_) {}
+  });
+  document.getElementById('closeExportResBtn').addEventListener('click', () => {
+    if (!LAST_CLOSE_RESULTS.length) return;
+    exportToCSV('UPPCL_1912_Bulk_Close_Results', ['Complaint_No', 'Success', 'Skipped', 'Message'],
+      LAST_CLOSE_RESULTS.map(r => [r.complaint_no, r.ok ? 'YES' : 'NO', r.skipped ? 'YES' : 'NO', r.message]));
+  });
   document.getElementById('closeModalX').addEventListener('click', closeCloseModal);
   document.getElementById('closeCancelBtn').addEventListener('click', closeCloseModal);
   document.getElementById('closeModal').addEventListener('click', e => { if (e.target.id === 'closeModal') closeCloseModal(); });
-  document.getElementById('closeDryRunChk').addEventListener('change', e => {
-    document.getElementById('closeSubmitBtn').textContent = e.target.checked ? 'Run Dry-Run Test' : `Submit Close (${CLOSE_TARGET_ROWS.length})`;
-  });
   document.getElementById('presetChips').querySelectorAll('.chip').forEach(ch => ch.addEventListener('click', () => {
     document.getElementById('closeRemarksTxt').value = ch.textContent;
   }));
