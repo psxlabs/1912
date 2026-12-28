@@ -1027,6 +1027,9 @@
         <h1>
           UPPCL 1912 Live Analytics &amp; Closer
           <span class="live-status-pill offline" id="liveBadge"><span class="pulse-dot"></span><span id="liveBadgeText">Connecting...</span></span>
+          <span class="live-pill" id="operatorPill" style="display:none;cursor:pointer;" title="Signed-in operator — click to switch">👤 Operator</span>
+          <span class="live-pill" id="todayClosedPill" style="display:none;cursor:pointer;background:rgba(14,165,233,0.16);color:#0ea5e9;border-color:rgba(14,165,233,0.38);" title="Click to open Team & EOD Closure Analytics">✅ Closed Today: 0</span>
+          <span class="live-pill" id="queuePill" style="display:none;background:rgba(245,158,11,0.18);color:#f59e0b;border-color:rgba(245,158,11,0.4);">⏳ Queue: 0</span>
         </h1>
         <div class="brand-sub" id="datasetMeta">KESCo Smart Metering • Waiting for live connection...</div>
       </div>
@@ -1048,14 +1051,33 @@
 
       <button class="btn btn-warn" id="btnSync1912" title="Fetch fresh complaints incrementally from live 1912 portal">🔄 Sync 1912</button>
       <button class="btn btn-danger" id="btnOpenBulkCenter" title="Paste Complaint Numbers or close filtered tickets in bulk">⚡ Bulk Close</button>
-      <input type="file" id="csvUpload" accept=".csv" hidden />
-      <button class="btn" id="btnLoadCsv" title="Load a local 1912 CSV offline">📂 CSV</button>
+      <input type="file" id="csvUpload" accept=".csv,.json" hidden />
+      <button class="btn" id="btnLoadCsv" title="Load a local 1912 CSV or saved JSON offline snapshot">📂 CSV / Snap</button>
+      <button class="btn" id="btnSaveOfflineCopy" title="Download a portable offline snapshot (.json) of current data &amp; closures">💾 Save Offline</button>
       <button class="btn btn-primary" id="btnExportAllCsv">⬇ All CSV</button>
       <button class="btn btn-excel" id="btnExportAllXlsx">📊 All Excel</button>
       <button class="btn" id="btnAuditLog" title="Download Closure Audit Log CSV">📜 Audit</button>
+      <button class="btn btn-primary" id="btnManageRights" style="display:none;" title="Grant or revoke ticket-closing rights for team members">🛡️ Rights</button>
       <button class="btn" id="btnAuthMenu" title="Connection &amp; Login settings">🔐</button>
     </div>
   </header>
+
+  <!-- OFFLINE WORKING BANNER (SHOWN WHENEVER SERVER IS OFFLINE) -->
+  <section id="offlineBanner" style="display:none;margin-bottom:14px;padding:12px 16px;border-radius:14px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.42);box-shadow:var(--shadow-sm);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div style="font-size:0.82rem;line-height:1.4;">
+        <strong style="color:#f59e0b;">📦 OFFLINE WORKING MODE — Previous Captured Data</strong>
+        <div id="offlineBannerSub" style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
+          Live server is offline. Filtering, Charts, Drilldown, Team EOD &amp; CSV/Excel exports work fully offline (Live 1912 ticket closing resumes once server reconnects).
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" id="btnRetryLiveServer">🔄 Retry Live Server</button>
+        <button class="btn btn-sm" id="btnBannerSaveOffline">💾 Save Offline Copy</button>
+        <button class="btn btn-sm" id="btnBannerLoadFile">📂 Load CSV / Snapshot</button>
+      </div>
+    </div>
+  </section>
 
   <!-- GLOBAL FILTER BAR -->
   <section class="filter-bar anim-in" style="animation-delay: 0.05s">
@@ -1141,6 +1163,8 @@
         <button class="tab-btn" data-tab="subcat">🧩 Sub-Category × Basis</button>
         <button class="tab-btn" data-tab="crosstab">🔀 Portal Sub-Type vs Audited</button>
         <button class="tab-btn" data-tab="master">📋 Master Records &amp; Close</button>
+        <button class="tab-btn" data-tab="team">🏆 Team &amp; EOD Analytics</button>
+        <button class="tab-btn" data-tab="closed">📜 Closed Tickets History</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn btn-sm" id="btnExportTabCsv">⬇ Export Table CSV</button>
@@ -1275,7 +1299,15 @@
       </div>
       <textarea id="closeRemarksTxt" class="input" rows="2" placeholder="Enter Complaint Status Remarks (used whenever 'Other' or textarea is displayed)..."></textarea>
 
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:10px;padding:8px 11px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:0.77rem;">
+        <span id="closeSubmittingAsLbl">👤 Submitting as: <strong>Operator</strong></span>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+          <input type="checkbox" id="closeAppendUserChk" checked style="width:15px;height:15px;accent-color:#0ea5e9;" />
+          Append "[By: Name]" to Status Remarks
+        </label>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:10px;">
         <label style="display:flex;align-items:center;gap:8px;font-size:0.8rem;font-weight:600;cursor:pointer;">
           <input type="checkbox" id="closeDryRunChk" checked style="width:16px;height:16px;accent-color:#f59e0b;" />
           Dry-Run Test (fills all portal dropdowns without clicking Save)
@@ -1303,6 +1335,55 @@
   </div>
 </div>
 
+<!-- ADMIN ACCESS RIGHTS MANAGER MODAL -->
+<div class="modal-overlay" id="rightsModal" aria-hidden="true" style="z-index:170;">
+  <div class="modal-box" style="width:min(740px,96vw);max-height:90vh;">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title">🛡️ Access Rights Manager (Admin / Closer / Viewer)</div>
+        <div class="modal-sub">Viewers remain read-only and are blocked server-side (HTTP 403) from running any Close command. Changes apply immediately.</div>
+      </div>
+      <button class="close-x" id="rightsModalX">✕</button>
+    </div>
+    <div style="padding:16px 20px;overflow-y:auto;">
+      <div style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span class="field-lbl" style="margin:0;">Recently Signed-In Teammates (1-Click Grant / Revoke)</span>
+          <button type="button" class="btn btn-sm" id="btnRefreshRights">🔄 Refresh</button>
+        </div>
+        <div id="rightsRecentBox" style="border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:190px;background:var(--surface-2);"></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <label class="field-lbl" for="rightsClosersTxt">Authorized Closers (Name or Genus ID, 1 per line)</label>
+          <textarea id="rightsClosersTxt" class="input" rows="5" placeholder="e.g.&#10;Pawan Singh&#10;Isha Chaturvedi"></textarea>
+        </div>
+        <div>
+          <label class="field-lbl" for="rightsAdminsTxt">Admins (Close + Manage Rights, 1 per line)</label>
+          <textarea id="rightsAdminsTxt" class="input" rows="5" placeholder="e.g.&#10;Pawan Singh"></textarea>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
+        <label class="field-lbl" for="rightsViewerPwdInp" style="margin-top:0;">Optional Separate Viewer-Only Password <span id="rightsViewerPwdStatus" style="font-weight:600;color:#10b981;"></span></label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="rightsViewerPwdInp" class="input" style="flex:1;min-width:200px;" placeholder="Leave blank to keep unchanged, or type a dedicated read-only Viewer password" />
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:0.75rem;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="rightsClearViewerPwdChk" /> Clear Viewer Password
+          </label>
+        </div>
+        <div style="font-size:0.72rem;color:var(--text-muted);margin-top:4px;">Anyone signing in with the Viewer-Only Password is strictly locked as Read-Only Viewer even if they type an Admin or Closer name.</div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button type="button" class="btn" id="rightsCancelBtn">Close</button>
+        <button type="button" class="btn btn-primary" id="rightsSaveBtn">💾 Save Access Rights</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- AUTH / CONNECTION GATE -->
 <div class="auth-overlay" id="authOverlay">
   <div class="auth-card">
@@ -1314,19 +1395,30 @@
       Authorized personnel only. Enter your access password to view live complaint analytics and actions.
     </div>
 
+    <div id="genusDetectedBanner" style="display:none;margin-bottom:10px;padding:9px 12px;border-radius:10px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);font-size:0.78rem;color:#10b981;font-weight:700;"></div>
+
     <div id="authUrlWrap" style="display:none;">
       <label class="field-lbl" for="authApiUrl">Custom Server Override</label>
       <input type="text" id="authApiUrl" class="input" placeholder="https://..." />
     </div>
+
+    <label class="field-lbl" for="authUserName">Operator Name / Genus Login ID</label>
+    <input type="text" id="authUserName" class="input" placeholder="e.g. Pawan Singh (auto-filled from Genus Portal)" autocomplete="username" />
 
     <label class="field-lbl" for="authPassword">Access Password</label>
     <input type="password" id="authPassword" class="input" placeholder="Enter access password" autocomplete="current-password" />
 
     <div class="auth-err" id="authErr"></div>
 
+    <div id="offlineAvailCard" style="display:none;margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.38);">
+      <div style="font-size:0.76rem;font-weight:700;color:#f59e0b;margin-bottom:4px;" id="offlineAvailTitle">📦 Previous Captured Data Available Offline</div>
+      <div style="font-size:0.73rem;color:var(--text-muted);margin-bottom:8px;" id="offlineAvailMeta">Work on previously captured complaints &amp; EOD data even while the live server is offline.</div>
+      <button type="button" class="btn btn-warn btn-sm" id="btnOpenOfflineCached" style="width:100%;justify-content:center;">📦 Open Previous Captured Data (Offline)</button>
+    </div>
+
     <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;">
       <button class="btn btn-primary" id="btnAuthLogin" style="flex:1;justify-content:center;">🔓 Sign In</button>
-      <button class="btn" id="btnAuthOffline" title="Browse a local CSV without live connection">📂 Offline CSV</button>
+      <button class="btn" id="btnAuthOffline" title="Load a local CSV or JSON snapshot offline">📂 CSV / Snap</button>
     </div>
   </div>
 </div>
@@ -1363,9 +1455,466 @@
 
   let API_BASE = '';
   let AUTH_TOKEN = localStorage.getItem('uppcl_live_token') || '';
+  let CURRENT_USER = null;
   let LAST_REV = -1;
+  let LAST_HIST_REV = -1;
   let POLL_TIMER = null;
   let OFFLINE_MODE = false;
+  let LOCKED_MAP = {};
+  let CLOSURES_DATA = null;
+  let TEAM_DATE_FILTER = 'today';
+  let TEAM_OP_FILTER = '';
+  let TEAM_INC_DRY = false;
+  let CLOSED_PAGE = 1;
+  let OFFLINE_RAW_CLOSURES = [];
+  let LAST_SNAP_META = '';
+  let CACHED_LOCAL_META = null;
+  let CLOUD_ENC_META = null;
+
+  // ===== INDEXEDDB LOCAL OFFLINE SNAPSHOT CACHE =====
+  const IDB_NAME = 'uppcl_1912_offline_db';
+  const IDB_STORE = 'snapshots';
+
+  function idbOpen() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) { reject(new Error('IndexedDB unavailable')); return; }
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function idbPut(key, val) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(val, key);
+        tx.oncomplete = () => { db.close(); resolve(true); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      });
+    } catch (_) { return false; }
+  }
+
+  async function idbGet(key) {
+    try {
+      const db = await idbOpen();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => { db.close(); resolve(req.result || null); };
+        req.onerror = () => { db.close(); reject(req.error); };
+      });
+    } catch (_) { return null; }
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function decryptCloudOfflineSnapshot(encObj, password) {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error('Browser Web Crypto API requires HTTPS or localhost.');
+    }
+    const enc = new TextEncoder();
+    const iterations = encObj.iterations || 120000;
+    const baseKey = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+
+    let dekBytes = null;
+    for (const slot of (encObj.slots || [])) {
+      try {
+        const kek = await crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: b64ToBytes(slot.salt), iterations, hash: 'SHA-256' },
+          baseKey,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['decrypt']
+        );
+        const unwrapped = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: b64ToBytes(slot.iv) },
+          kek,
+          b64ToBytes(slot.wrapped_key)
+        );
+        dekBytes = new Uint8Array(unwrapped);
+        break;
+      } catch (_) {}
+    }
+    if (!dekBytes) throw new Error('Incorrect password for encrypted offline snapshot.');
+
+    const dataKey = await crypto.subtle.importKey('raw', dekBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+    const plainBuf = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64ToBytes(encObj.iv) },
+      dataKey,
+      b64ToBytes(encObj.ciphertext)
+    );
+    return JSON.parse(new TextDecoder().decode(plainBuf));
+  }
+
+  async function probeOfflineSources() {
+    CACHED_LOCAL_META = await idbGet('latest_data');
+    CLOUD_ENC_META = null;
+    try {
+      const res = await fetch(`./offline_snapshot.enc.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const j = await res.json();
+        if (j && j.ciphertext) CLOUD_ENC_META = j;
+      }
+    } catch (_) {}
+    refreshOfflineAvailCard();
+  }
+
+  function refreshOfflineAvailCard() {
+    const card = document.getElementById('offlineAvailCard');
+    const title = document.getElementById('offlineAvailTitle');
+    const meta = document.getElementById('offlineAvailMeta');
+    const btn = document.getElementById('btnOpenOfflineCached');
+    if (!card) return;
+
+    if (CACHED_LOCAL_META && Array.isArray(CACHED_LOCAL_META.rows) && CACHED_LOCAL_META.rows.length) {
+      card.style.display = 'block';
+      title.textContent = `📦 Previous Captured Data Saved in Browser (${CACHED_LOCAL_META.rows.length.toLocaleString('en-IN')} complaints)`;
+      meta.textContent = `Captured: ${CACHED_LOCAL_META.snapshot || CACHED_LOCAL_META.saved_at || 'Previous session'} • Works even with server offline.`;
+      btn.textContent = '📦 Work Offline on Previous Captured Data';
+    } else if (CLOUD_ENC_META && CLOUD_ENC_META.ciphertext) {
+      card.style.display = 'block';
+      title.textContent = `🔐 Encrypted Offline Snapshot Ready (${Number(CLOUD_ENC_META.total || 0).toLocaleString('en-IN')} complaints)`;
+      meta.textContent = `Captured: ${CLOUD_ENC_META.snapshot || CLOUD_ENC_META.saved_at || '--'} • Enter Access Password above & click below to work offline.`;
+      btn.textContent = '🔓 Unlock Encrypted Offline Snapshot';
+    } else {
+      card.style.display = 'none';
+    }
+  }
+
+  function setOfflineBanner(show, sourceLabel = '', snapLabel = '') {
+    const el = document.getElementById('offlineBanner');
+    const sub = document.getElementById('offlineBannerSub');
+    if (!el) return;
+    el.style.display = show ? 'block' : 'none';
+    if (show && sub) {
+      sub.textContent =
+        `Source: ${sourceLabel || 'Browser Cache'} • Captured: ${snapLabel || LAST_SNAP_META || '--'} • ` +
+        `Filtering, Charts, Drilldown, Team EOD & CSV/Excel exports work fully offline (Live 1912 closing resumes when server reconnects).`;
+    }
+  }
+
+  function computeOfflineClosuresAnalytics(rawList, dateFilter, opFilter, incDry) {
+    const allRecs = Array.isArray(rawList) ? rawList : [];
+    const now = new Date();
+    const pad2 = n => String(n).padStart(2, '0');
+    const todayS = `${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`;
+    const yestD = new Date(now.getTime() - 86400000);
+    const yestS = `${yestD.getFullYear()}-${pad2(yestD.getMonth()+1)}-${pad2(yestD.getDate())}`;
+
+    let targetDate = '';
+    if (dateFilter === 'today') targetDate = todayS;
+    else if (dateFilter === 'yesterday') targetDate = yestS;
+    else if (dateFilter && dateFilter !== 'all') targetDate = dateFilter;
+
+    const opLow = String(opFilter || '').trim().toLowerCase();
+    const dates = [...new Set(allRecs.map(r => r.Date).filter(Boolean))].sort().reverse();
+    if (!dates.includes(todayS)) dates.unshift(todayS);
+    const operators = [...new Set(allRecs.map(r => r.Closed_By || 'Operator'))].sort();
+
+    const filtered = allRecs.filter(r => {
+      if (!incDry && r.Mode === 'DRY_RUN') return false;
+      if (targetDate && r.Date !== targetDate) return false;
+      if (opLow && String(r.Closed_By || '').toLowerCase() !== opLow) return false;
+      return true;
+    });
+
+    const allTimeByOp = {};
+    let todayLiveClosed = 0;
+    let allTimeLiveClosed = 0;
+    allRecs.forEach(r => {
+      if (r.Mode !== 'DRY_RUN' && r.Success === 'YES' && r.Status_Code === 'CC') {
+        const op = r.Closed_By || 'Operator';
+        allTimeByOp[op] = (allTimeByOp[op] || 0) + 1;
+        allTimeLiveClosed++;
+        if (r.Date === todayS) todayLiveClosed++;
+      }
+    });
+
+    const byOp = {};
+    const hrMap = {};
+    for (let h = 0; h < 24; h++) {
+      const k = pad2(h);
+      hrMap[k] = { hour: `${k}:00`, closed: 0, pending: 0, by_op: {} };
+    }
+
+    filtered.forEach(r => {
+      const op = r.Closed_By || 'Operator';
+      if (!byOp[op]) {
+        byOp[op] = {
+          operator: op, operator_id: r.Closed_By_ID || '', source: r.Login_Source || 'Direct',
+          live_closed: 0, dry_run_ok: 0, pending_updated: 0, failed: 0, skipped: 0,
+          total_actions: 0, all_time_closed: allTimeByOp[op] || 0,
+          by_category: {}, first_time: r.Timestamp || '', last_time: r.Timestamp || ''
+        };
+      }
+      const st = byOp[op];
+      st.total_actions++;
+      const ts = r.Timestamp || '';
+      if (ts && (!st.first_time || ts < st.first_time)) st.first_time = ts;
+      if (ts && (!st.last_time || ts > st.last_time)) st.last_time = ts;
+
+      const isDry = r.Mode === 'DRY_RUN';
+      const scode = r.Status_Code || 'CC';
+      if (r.Success === 'YES') {
+        if (isDry) st.dry_run_ok++;
+        else if (scode === 'CC') {
+          st.live_closed++;
+          const cat = r.Category || 'O&M';
+          st.by_category[cat] = (st.by_category[cat] || 0) + 1;
+        } else st.pending_updated++;
+        const hr = String(r.Hour || '');
+        if (hrMap[hr] && !isDry) {
+          if (scode === 'CC') { hrMap[hr].closed++; hrMap[hr].by_op[op] = (hrMap[hr].by_op[op] || 0) + 1; }
+          else hrMap[hr].pending++;
+        }
+      } else if (r.Success === 'SKIPPED') st.skipped++;
+      else st.failed++;
+    });
+
+    const leaderboard = Object.values(byOp).sort((a, b) =>
+      (b.live_closed - a.live_closed) || (b.pending_updated - a.pending_updated) || (b.total_actions - a.total_actions)
+    );
+    const activeHrs = Object.keys(hrMap).filter(k => hrMap[k].closed > 0 || hrMap[k].pending > 0);
+    const lo = activeHrs.length ? Math.min(parseInt(activeHrs[0], 10), 9) : 9;
+    const hi = activeHrs.length ? Math.max(parseInt(activeHrs[activeHrs.length - 1], 10), 19) : 20;
+    const hourly = [];
+    for (let h = lo; h <= Math.min(23, hi); h++) hourly.push(hrMap[pad2(h)]);
+
+    return {
+      ok: true, rev: 0, today: todayS, selected_date: targetDate || 'all',
+      dates, operators,
+      summary: {
+        live_closed: leaderboard.reduce((a, x) => a + x.live_closed, 0),
+        pending_updated: leaderboard.reduce((a, x) => a + x.pending_updated, 0),
+        failed: leaderboard.reduce((a, x) => a + x.failed, 0),
+        skipped: leaderboard.reduce((a, x) => a + x.skipped, 0),
+        total_actions: filtered.length,
+        active_operators: leaderboard.length,
+        today_live_closed: todayLiveClosed,
+        all_time_live_closed: allTimeLiveClosed,
+      },
+      leaderboard, hourly,
+      records: [...filtered].reverse(),
+      queue: { queue_depth: 0, queue: [] }
+    };
+  }
+
+  function enterOfflineSnapshotMode(snapBundle, sourceLabel) {
+    if (!snapBundle || !Array.isArray(snapBundle.rows)) {
+      showToast('Offline snapshot is empty or invalid.');
+      return false;
+    }
+    OFFLINE_MODE = true;
+    if (POLL_TIMER) { clearInterval(POLL_TIMER); POLL_TIMER = null; }
+    LAST_SNAP_META = snapBundle.snapshot || snapBundle.saved_at || 'Previous Capture';
+    ALL_RECORDS = hydrateRows(snapBundle.cols || DEFAULT_COLS, snapBundle.rows || []);
+    if (Array.isArray(snapBundle.closures_records)) {
+      OFFLINE_RAW_CLOSURES = snapBundle.closures_records;
+      CLOSURES_DATA = computeOfflineClosuresAnalytics(OFFLINE_RAW_CLOSURES, TEAM_DATE_FILTER, TEAM_OP_FILTER, TEAM_INC_DRY);
+    } else if (snapBundle.closures_snapshot) {
+      CLOSURES_DATA = snapBundle.closures_snapshot;
+      OFFLINE_RAW_CLOSURES = snapBundle.closures_snapshot.records || [];
+    }
+    if (CLOSURES_DATA && CLOSURES_DATA.summary) {
+      const tcPill = document.getElementById('todayClosedPill');
+      tcPill.textContent = `✅ Closed Today: ${CLOSURES_DATA.summary.today_live_closed || 0}`;
+      tcPill.style.display = 'inline-flex';
+    }
+
+    applyPermissionsUI();
+    closeAuthOverlay();
+    setLiveBadge('offline', 'Offline (Previous Data)');
+    setOfflineBanner(true, sourceLabel, LAST_SNAP_META);
+    document.getElementById('datasetMeta').textContent =
+      `Offline Mode (${sourceLabel}) • ${ALL_RECORDS.length.toLocaleString('en-IN')} Captured Complaints • Snapshot: ${LAST_SNAP_META}`;
+    populateFilterDropdowns();
+    applyFilters();
+    showToast(`Loaded ${ALL_RECORDS.length.toLocaleString('en-IN')} previously captured complaints offline`);
+    return true;
+  }
+
+  async function savePortableOfflineCopy() {
+    if (!ALL_RECORDS.length) { showToast('No data loaded to save yet.'); return; }
+    let closuresRecs = OFFLINE_RAW_CLOSURES;
+    if (!OFFLINE_MODE && AUTH_TOKEN && API_BASE) {
+      try {
+        const r = await apiFetch('/api/closures?date=all&include_dry_run=1');
+        const d = await r.json();
+        if (r.ok && d.ok && Array.isArray(d.records)) closuresRecs = [...d.records].reverse();
+      } catch (_) {}
+    }
+    const bundle = {
+      format: 'uppcl_1912_offline_snapshot_v1',
+      saved_at: new Date().toLocaleString('en-IN'),
+      snapshot: LAST_SNAP_META || document.getElementById('datasetMeta').textContent,
+      total: ALL_RECORDS.length,
+      cols: DEFAULT_COLS,
+      rows: ALL_RECORDS.map(r => DEFAULT_COLS.map(c => r[c] ?? '')),
+      closures_records: closuresRecs,
+    };
+    triggerDownload(
+      new Blob([JSON.stringify(bundle)], { type: 'application/json;charset=utf-8;' }),
+      `UPPCL_1912_Offline_Snapshot_${tsStamp()}.json`
+    );
+    showToast(`Saved offline snapshot (${ALL_RECORDS.length.toLocaleString('en-IN')} complaints)`);
+  }
+
+  async function retryLiveConnection() {
+    showToast('Checking live server...');
+    API_BASE = await discoverApiUrl();
+    try {
+      const res = await fetch(`${API_BASE}/api/health`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Offline');
+      if (AUTH_TOKEN) {
+        OFFLINE_MODE = false;
+        LAST_REV = -1;
+        LAST_HIST_REV = -1;
+        setOfflineBanner(false);
+        await fetchLiveData(true);
+        await fetchClosuresAnalytics(true);
+        restartPolling();
+        showToast('Reconnected to Live 1912 Server!');
+      } else {
+        openAuthOverlay('Live server is back online! Enter your password to reconnect.');
+      }
+    } catch (_) {
+      showToast('Live server is still offline — continuing on previous captured data.');
+    }
+  }
+
+  function detectGenusPortalUser() {
+    let found = null;
+    const parseParams = str => {
+      const p = new URLSearchParams(str || '');
+      const u = p.get('genus_user') || p.get('user') || p.get('username') || p.get('name');
+      if (u && u.trim()) {
+        return {
+          name: u.trim(),
+          id: (p.get('genus_id') || p.get('uid') || p.get('emp') || '').trim(),
+          role: (p.get('genus_role') || p.get('role') || 'Operator').trim(),
+          source: 'Genus Portal',
+        };
+      }
+      return null;
+    };
+    if (window.location.hash && window.location.hash.length > 1) found = parseParams(window.location.hash.slice(1));
+    if (!found && window.location.search && window.location.search.length > 1) found = parseParams(window.location.search.slice(1));
+    if (found) {
+      localStorage.setItem('genus_1912_handoff_user', JSON.stringify(found));
+      try { window.history.replaceState(null, '', window.location.pathname); } catch (_) {}
+      return found;
+    }
+
+    const candidateKeys = [
+      'genus_active_user', 'genus_user', 'genusUser', 'genus_current_user',
+      'genus_1912_handoff_user', 'currentUser', 'loggedInUser', 'authUser',
+      'user', 'username', 'userName', 'displayName', 'uppcl_operator_name'
+    ];
+    for (const store of [sessionStorage, localStorage]) {
+      for (const k of candidateKeys) {
+        try {
+          const raw = store.getItem(k);
+          if (!raw) continue;
+          const trimmed = raw.trim();
+          if (!trimmed || trimmed === 'null' || trimmed === 'undefined') continue;
+          if (trimmed.startsWith('{')) {
+            const o = JSON.parse(trimmed);
+            const nm = o.name || o.fullName || o.full_name || o.displayName || o.username || o.user || o.email;
+            if (nm && String(nm).trim()) {
+              return {
+                name: String(nm).trim(),
+                id: String(o.id || o.empId || o.username || o.email || '').trim(),
+                role: String(o.role || 'Operator').trim(),
+                source: k === 'uppcl_operator_name' ? 'Saved Profile' : 'Genus Portal',
+              };
+            }
+          } else if (trimmed.length <= 60) {
+            return {
+              name: trimmed,
+              id: '',
+              role: 'Operator',
+              source: k === 'uppcl_operator_name' ? 'Saved Profile' : 'Genus Portal',
+            };
+          }
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  let DETECTED_GENUS_USER = detectGenusPortalUser();
+
+  function canUserClose() {
+    return Boolean(!OFFLINE_MODE && CURRENT_USER && CURRENT_USER.can_close);
+  }
+  function isUserAdmin() {
+    return Boolean(!OFFLINE_MODE && CURRENT_USER && CURRENT_USER.is_admin);
+  }
+
+  function applyPermissionsUI() {
+    const allowClose = canUserClose();
+    const allowAdmin = isUserAdmin();
+
+    const bulkBtn = document.getElementById('btnOpenBulkCenter');
+    const syncBtn = document.getElementById('btnSync1912');
+    const modalCloseBtn = document.getElementById('modalCloseAllShown');
+    const rightsBtn = document.getElementById('btnManageRights');
+
+    if (bulkBtn) bulkBtn.style.display = allowClose ? 'inline-flex' : 'none';
+    if (syncBtn) syncBtn.style.display = allowClose ? 'inline-flex' : 'none';
+    if (modalCloseBtn) modalCloseBtn.style.display = allowClose ? 'inline-flex' : 'none';
+    if (rightsBtn) rightsBtn.style.display = allowAdmin ? 'inline-flex' : 'none';
+
+    if (!allowClose) {
+      if (SELECTED_CNOS.size > 0) {
+        SELECTED_CNOS.clear();
+        updateBulkBar();
+      }
+      if (document.getElementById('closeModal').classList.contains('open')) {
+        closeCloseModal();
+      }
+    }
+  }
+
+  function updateOperatorUI() {
+    const pill = document.getElementById('operatorPill');
+    const lbl = document.getElementById('closeSubmittingAsLbl');
+    if (CURRENT_USER && CURRENT_USER.name) {
+      const role = CURRENT_USER.role || 'Viewer';
+      const icon = role === 'Admin' ? '🛡️' : (role === 'Closer' ? '✅' : '👁');
+      const roleLbl = role === 'Viewer' ? 'Viewer (Read-Only)' : role;
+      pill.textContent = `${icon} ${CURRENT_USER.name} • ${roleLbl}`;
+      if (role === 'Viewer') {
+        pill.style.background = 'rgba(148,163,184,0.16)';
+        pill.style.color = '#cbd5e1';
+        pill.style.borderColor = 'rgba(148,163,184,0.35)';
+      } else if (role === 'Admin') {
+        pill.style.background = 'rgba(99,102,241,0.22)';
+        pill.style.color = '#a5b4fc';
+        pill.style.borderColor = 'rgba(99,102,241,0.45)';
+      } else {
+        pill.style.background = 'rgba(16,185,129,0.16)';
+        pill.style.color = '#10b981';
+        pill.style.borderColor = 'rgba(16,185,129,0.35)';
+      }
+      pill.style.display = 'inline-flex';
+      if (lbl) lbl.innerHTML = `${icon} Submitting as: <strong>${escHtml(CURRENT_USER.name)}</strong> (${escHtml(role)} • ${escHtml(CURRENT_USER.source || 'Direct')})`;
+    } else {
+      pill.style.display = 'none';
+    }
+    applyPermissionsUI();
+  }
 
   let ALL_RECORDS = [];
   let FILTERED = [];
@@ -1531,18 +2080,30 @@
   }
 
   function openAuthOverlay(msg = '') {
+    DETECTED_GENUS_USER = detectGenusPortalUser();
     const wrap = document.getElementById('authUrlWrap');
     if (wrap) wrap.style.display = 'none';
     document.getElementById('authApiUrl').value = '';
+    const uInp = document.getElementById('authUserName');
+    const banner = document.getElementById('genusDetectedBanner');
+    const preName = (CURRENT_USER && CURRENT_USER.name) || (DETECTED_GENUS_USER && DETECTED_GENUS_USER.name) || localStorage.getItem('uppcl_operator_name') || '';
+    uInp.value = preName;
+    if (DETECTED_GENUS_USER && DETECTED_GENUS_USER.source === 'Genus Portal') {
+      banner.textContent = `✓ Genus Portal Identity Detected: ${DETECTED_GENUS_USER.name}` + (DETECTED_GENUS_USER.id ? ` (${DETECTED_GENUS_USER.id})` : '');
+      banner.style.display = 'block';
+    } else {
+      banner.style.display = 'none';
+    }
     document.getElementById('authErr').textContent = msg;
+    refreshOfflineAvailCard();
+    probeOfflineSources();
     document.getElementById('authOverlay').classList.add('open');
-    setTimeout(() => document.getElementById('authPassword').focus(), 80);
+    setTimeout(() => (preName ? document.getElementById('authPassword') : uInp).focus(), 80);
   }
   function closeAuthOverlay() {
     document.getElementById('authOverlay').classList.remove('open');
   }
 
-  // Hidden admin shortcut (Ctrl+Shift+U) if you ever need to override the server URL manually
   document.addEventListener('keydown', e => {
     if (e.ctrlKey && e.shiftKey && e.key.toUpperCase() === 'U' && document.getElementById('authOverlay').classList.contains('open')) {
       const wrap = document.getElementById('authUrlWrap');
@@ -1554,8 +2115,10 @@
 
   async function doLogin() {
     const manualUrl = document.getElementById('authApiUrl').value.trim().replace(/\/+$/, '');
+    const userName = document.getElementById('authUserName').value.trim();
     const pwd = document.getElementById('authPassword').value;
     const errEl = document.getElementById('authErr');
+    if (!userName) { errEl.textContent = 'Enter your Name / Genus Login ID so your closures are tracked.'; return; }
     if (!pwd) { errEl.textContent = 'Enter access password.'; return; }
 
     errEl.textContent = 'Verifying...';
@@ -1566,11 +2129,18 @@
       API_BASE = await discoverApiUrl();
     }
 
+    const fromGenus = DETECTED_GENUS_USER && DETECTED_GENUS_USER.source === 'Genus Portal' && DETECTED_GENUS_USER.name.toLowerCase() === userName.toLowerCase();
     try {
       const res = await fetch(`${API_BASE}/api/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: pwd })
+        body: JSON.stringify({
+          password: pwd,
+          user_name: userName,
+          user_id: fromGenus ? (DETECTED_GENUS_USER.id || '') : '',
+          role: fromGenus ? (DETECTED_GENUS_USER.role || 'Operator') : 'Operator',
+          source: fromGenus ? 'Genus Portal' : 'Direct',
+        })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token) {
@@ -1578,15 +2148,37 @@
         return;
       }
       AUTH_TOKEN = data.token;
+      CURRENT_USER = data.user || { name: userName, id: '', role: 'Operator', source: fromGenus ? 'Genus Portal' : 'Direct' };
       localStorage.setItem('uppcl_live_token', AUTH_TOKEN);
+      localStorage.setItem('uppcl_operator_name', userName);
       OFFLINE_MODE = false;
+      updateOperatorUI();
       closeAuthOverlay();
-      showToast('Connected to Live 1912 Server');
+      showToast(`Signed in as ${CURRENT_USER.name}`);
       LAST_REV = -1;
+      LAST_HIST_REV = -1;
       await fetchLiveData(true);
+      await fetchClosuresAnalytics(true);
       restartPolling();
     } catch (e) {
-      errEl.textContent = 'Live server is currently offline. Please ensure the host service is running.';
+      if (CLOUD_ENC_META && CLOUD_ENC_META.ciphertext) {
+        errEl.textContent = 'Live server offline — unlocking encrypted offline snapshot...';
+        try {
+          const dec = await decryptCloudOfflineSnapshot(CLOUD_ENC_META, pwd);
+          await idbPut('latest_data', dec);
+          if (Array.isArray(dec.closures_records)) await idbPut('latest_closures_raw', dec.closures_records);
+          enterOfflineSnapshotMode(dec, 'Encrypted Offline Snapshot');
+          return;
+        } catch (decErr) {
+          errEl.textContent = 'Live server is offline, and password did not unlock the encrypted offline snapshot.';
+          return;
+        }
+      }
+      if (CACHED_LOCAL_META && Array.isArray(CACHED_LOCAL_META.rows) && CACHED_LOCAL_META.rows.length) {
+        errEl.textContent = 'Live server is offline. Click "Work Offline on Previous Captured Data" below to keep working.';
+      } else {
+        errEl.textContent = 'Live server is currently offline. Load a local CSV/Snapshot or start the host server.';
+      }
     }
   }
 
@@ -1616,13 +2208,53 @@
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.error || `HTTP ${res.status}`);
 
+      if (payload.me && payload.me.name) {
+        const prevCanClose = CURRENT_USER ? CURRENT_USER.can_close : null;
+        const prevRole = CURRENT_USER ? CURRENT_USER.role : null;
+        CURRENT_USER = payload.me;
+        updateOperatorUI();
+        if (prevCanClose !== null && (prevCanClose !== CURRENT_USER.can_close || prevRole !== CURRENT_USER.role)) {
+          showToast(`Access updated: ${CURRENT_USER.role}${CURRENT_USER.can_close ? ' (Close Enabled)' : ' (Read-Only Viewer)'}`);
+          renderActiveTab();
+          if (document.getElementById('drillModal').classList.contains('open')) renderModalBody();
+        }
+      }
+      LOCKED_MAP = payload.locked_map || {};
+      const tcPill = document.getElementById('todayClosedPill');
+      if (typeof payload.today_closed_count === 'number') {
+        tcPill.textContent = `✅ Closed Today: ${payload.today_closed_count}`;
+        tcPill.style.display = 'inline-flex';
+      }
+      const qPill = document.getElementById('queuePill');
+      const qd = payload.queue_depth || 0;
+      if (qd > 0) {
+        qPill.textContent = `⏳ Team Queue: ${qd}`;
+        qPill.style.display = 'inline-flex';
+      } else {
+        qPill.style.display = 'none';
+      }
+      if (typeof payload.history_rev === 'number' && payload.history_rev !== LAST_HIST_REV) {
+        LAST_HIST_REV = payload.history_rev;
+        if (CURRENT_TAB === 'team' || CURRENT_TAB === 'closed') fetchClosuresAnalytics(true);
+      }
+
       if (payload.unchanged && !force) {
         setLiveBadge(payload.syncing ? 'syncing' : 'online', payload.syncing ? 'Syncing 1912...' : 'LIVE');
         return;
       }
 
       LAST_REV = payload.rev ?? 0;
+      LAST_SNAP_META = payload.snapshot || '';
+      setOfflineBanner(false);
       ALL_RECORDS = hydrateRows(payload.cols || DEFAULT_COLS, payload.rows || []);
+      // Persist latest captured dataset to browser IndexedDB for instant offline continuity
+      idbPut('latest_data', {
+        snapshot: payload.snapshot || '',
+        saved_at: new Date().toLocaleString('en-IN'),
+        total: (payload.rows || []).length,
+        cols: payload.cols || DEFAULT_COLS,
+        rows: payload.rows || [],
+      });
       const validCnos = new Set(ALL_RECORDS.map(r => r.COMPLAINT_NO));
       for (const c of [...SELECTED_CNOS]) if (!validCnos.has(c)) SELECTED_CNOS.delete(c);
       updateBulkBar();
@@ -1636,7 +2268,12 @@
       applyFilters();
     } catch (e) {
       if (e.message !== 'Unauthorized') {
-        setLiveBadge('offline', 'Server Offline');
+        setLiveBadge('offline', 'Offline (Cached)');
+        if (ALL_RECORDS.length > 0) {
+          OFFLINE_MODE = true;
+          applyPermissionsUI();
+          setOfflineBanner(true, 'Previous Live Session (Server Disconnected)', LAST_SNAP_META);
+        }
       }
     }
   }
@@ -1716,6 +2353,10 @@
     if (OFFLINE_MODE || !AUTH_TOKEN) {
       showToast('Sign in to the Live Server first (click 🔐) to close complaints.');
       openAuthOverlay('Sign in to execute live complaint closures.');
+      return;
+    }
+    if (!canUserClose()) {
+      showToast('Read-Only Viewer account: you do not have permission to close tickets. Contact an Admin.');
       return;
     }
     CLOSE_TARGET_ROWS = Array.isArray(rows) ? [...rows] : [];
@@ -1820,6 +2461,7 @@
         action_remark: actionRemark,
         status_remarks: statusRemarks,
         fallback_mode: fallbackMode,
+        append_user_tag: document.getElementById('closeAppendUserChk').checked,
         dry_run: dryRun,
         complaints: CLOSE_TARGET_ROWS.map(r => ({
           complaint_no: r.COMPLAINT_NO,
@@ -1831,6 +2473,7 @@
       if (!startRes.ok || !startData.job_id) throw new Error(startData.error || `HTTP ${startRes.status}`);
 
       const jobId = startData.job_id;
+      window.__ACTIVE_CLOSE_JOB_ID = jobId;
       const pollJob = async () => {
         try {
           const stRes = await apiFetch(`/api/close-status?job_id=${encodeURIComponent(jobId)}`);
@@ -1842,8 +2485,9 @@
           const pct = Math.round((done / total) * 100);
           progBar.style.width = `${pct}%`;
           progPct.textContent = `${pct}%`;
+          const qNote = st.status === 'queued' ? ` (Queue #${st.queue_position} — waiting for ${st.active_operator || 'teammate'})` : '';
           progText.textContent =
-            `${st.status.toUpperCase()} | ${done}/${st.total} (✅ ${st.succeeded} | ❌ ${st.failed} | ⏭ ${st.skipped})` +
+            `${st.status.toUpperCase()}${qNote} | ${done}/${st.total} (✅ ${st.succeeded} | ❌ ${st.failed} | ⏭ ${st.skipped})` +
             (st.current_complaint ? ` — Working: ${st.current_complaint}` : '');
 
           LAST_CLOSE_RESULTS = st.results || [];
@@ -1861,6 +2505,7 @@
             syncCloseFormVisibility();
             showToast(dryRun ? `Dry-Run done (${st.succeeded}/${st.total} OK)` : `Bulk Close finished: ${st.succeeded} closed, ${st.failed} failed`);
 
+            await fetchClosuresAnalytics(true);
             if (!dryRun && st.succeeded > 0) {
               LAST_CLOSE_RESULTS.forEach(x => { if (x.ok) SELECTED_CNOS.delete(x.complaint_no); });
               updateBulkBar();
@@ -2164,11 +2809,11 @@
 
   function buildRecordsTableHtml(rows, tableId) {
     if (!rows.length) return '<div style="padding:36px;text-align:center;color:var(--text-muted)">No matching complaints found.</div>';
-    const allChecked = rows.length > 0 && rows.every(r => SELECTED_CNOS.has(r.COMPLAINT_NO));
+    const allowClose = canUserClose();
+    const allChecked = allowClose && rows.length > 0 && rows.every(r => SELECTED_CNOS.has(r.COMPLAINT_NO));
     return `<table id="${tableId}">
       <thead><tr>
-        <th style="width:32px;text-align:center"><input type="checkbox" class="row-chk chk-all" ${allChecked ? 'checked' : ''} title="Select all shown" /></th>
-        <th>Action</th>
+        ${allowClose ? `<th style="width:32px;text-align:center"><input type="checkbox" class="row-chk chk-all" ${allChecked ? 'checked' : ''} title="Select all shown" /></th><th>Action</th>` : `<th>Status</th>`}
         <th>Complaint No</th>
         <th>Category</th>
         <th>Sub-Category</th>
@@ -2185,9 +2830,17 @@
         const cm = CAT_META[r.Bifurcation_Category] || CAT_META['O&M'];
         const slaBadge = r.SLA_Status === 'Breached' ? '<span class="badge b-sla-bad">Breached</span>' : '<span class="badge b-sla-ok">Within SLA</span>';
         const chk = SELECTED_CNOS.has(r.COMPLAINT_NO) ? 'checked' : '';
+        const lockOwner = LOCKED_MAP[String(r.COMPLAINT_NO||'').toUpperCase()];
+        const actionCols = allowClose
+          ? `<td style="text-align:center"><input type="checkbox" class="row-chk chk-one" data-cno="${escHtml(r.COMPLAINT_NO)}" ${chk} /></td>
+             <td>${lockOwner
+               ? `<span class="badge b-bill" title="Currently queued/closing by ${escHtml(lockOwner)}">🔒 ${escHtml(lockOwner)}</span>`
+               : `<button class="close-row-btn" data-close-cno="${escHtml(r.COMPLAINT_NO)}">✔ Close</button>`}</td>`
+          : `<td>${lockOwner
+               ? `<span class="badge b-bill">🔒 ${escHtml(lockOwner)}</span>`
+               : `<span class="badge" style="background:var(--pill-bg);color:var(--text-muted);">👁 View Only</span>`}</td>`;
         return `<tr>
-          <td style="text-align:center"><input type="checkbox" class="row-chk chk-one" data-cno="${escHtml(r.COMPLAINT_NO)}" ${chk} /></td>
-          <td><button class="close-row-btn" data-close-cno="${escHtml(r.COMPLAINT_NO)}">✔ Close</button></td>
+          ${actionCols}
           <td style="font-family:var(--font-mono);font-weight:700;white-space:nowrap">${escHtml(r.COMPLAINT_NO)}</td>
           <td><span class="badge ${cm.badge}">${cm.icon} ${escHtml(cm.short)}</span></td>
           <td style="font-weight:600;min-width:160px">${escHtml(r.Sub_Category)}</td>
@@ -2251,11 +2904,348 @@
     document.getElementById('pgNext')?.addEventListener('click', () => { MASTER_PAGE++; renderMasterTable(); });
   }
 
+  async function fetchClosuresAnalytics(force = false) {
+    if (OFFLINE_MODE) {
+      if (!OFFLINE_RAW_CLOSURES.length) {
+        const cachedRaw = await idbGet('latest_closures_raw');
+        if (Array.isArray(cachedRaw)) OFFLINE_RAW_CLOSURES = cachedRaw;
+      }
+      if (OFFLINE_RAW_CLOSURES.length) {
+        CLOSURES_DATA = computeOfflineClosuresAnalytics(OFFLINE_RAW_CLOSURES, TEAM_DATE_FILTER, TEAM_OP_FILTER, TEAM_INC_DRY);
+      }
+      if (CURRENT_TAB === 'team') renderTeamAnalyticsTab();
+      else if (CURRENT_TAB === 'closed') renderClosedHistoryTab();
+      return;
+    }
+    if (!API_BASE || !AUTH_TOKEN) return;
+    try {
+      const qs = `?date=${encodeURIComponent(TEAM_DATE_FILTER)}&operator=${encodeURIComponent(TEAM_OP_FILTER)}&include_dry_run=${TEAM_INC_DRY ? '1' : '0'}`;
+      const res = await apiFetch(`/api/closures${qs}`);
+      const data = await res.json();
+      if (!res.ok || !data.ok) return;
+      CLOSURES_DATA = data;
+      LAST_HIST_REV = data.rev ?? LAST_HIST_REV;
+      // Cache all-time raw closure records in background for full offline EOD filtering
+      if (TEAM_DATE_FILTER === 'all' && !TEAM_OP_FILTER && TEAM_INC_DRY) {
+        OFFLINE_RAW_CLOSURES = [...(data.records || [])].reverse();
+        idbPut('latest_closures_raw', OFFLINE_RAW_CLOSURES);
+      } else if (!OFFLINE_RAW_CLOSURES.length || force) {
+        apiFetch('/api/closures?date=all&include_dry_run=1').then(r => r.json()).then(allD => {
+          if (allD && allD.ok && Array.isArray(allD.records)) {
+            OFFLINE_RAW_CLOSURES = [...allD.records].reverse();
+            idbPut('latest_closures_raw', OFFLINE_RAW_CLOSURES);
+          }
+        }).catch(() => {});
+      }
+      const tcPill = document.getElementById('todayClosedPill');
+      if (data.summary) {
+        tcPill.textContent = `✅ Closed Today: ${data.summary.today_live_closed || 0}`;
+        tcPill.style.display = 'inline-flex';
+      }
+      if (CURRENT_TAB === 'team') renderTeamAnalyticsTab();
+      else if (CURRENT_TAB === 'closed') renderClosedHistoryTab();
+    } catch (_) {}
+  }
+
+  function openClosedRecordsModal(title, closedRows) {
+    const headers = ['Timestamp','Closed_By','Login_Source','Complaint_No','Mode','Success','Status_Code','Close_Status','Category','Sub_Category','Substation','Consumer_Name','Account_No','Action_Remark','Status_Remarks','Message'];
+    const tblHtml = !closedRows.length
+      ? '<div style="padding:36px;text-align:center;color:var(--text-muted)">No closed tickets in this selection.</div>'
+      : `<table><thead><tr><th>#</th><th>Time</th><th>Closed By</th><th>Complaint No</th><th>Mode</th><th>Result</th><th>Status</th><th>Category</th><th>Substation</th><th>Consumer</th><th>Action Remark</th><th>Status Remarks / Portal Feedback</th></tr></thead><tbody>` +
+        closedRows.map((r, i) => `<tr>
+          <td>${i+1}</td>
+          <td style="white-space:nowrap;font-size:0.73rem">${escHtml(r.Timestamp)}</td>
+          <td style="font-weight:700;white-space:nowrap">${escHtml(r.Closed_By)} <span style="font-size:0.68rem;color:var(--text-muted)">(${escHtml(r.Login_Source || 'Direct')})</span></td>
+          <td style="font-family:var(--font-mono);font-weight:700;white-space:nowrap">${escHtml(r.Complaint_No)}</td>
+          <td><span class="badge ${r.Mode==='DRY_RUN'?'b-bill':'b-net'}">${r.Mode==='DRY_RUN'?'Dry-Run':'LIVE'}</span></td>
+          <td><span class="badge ${r.Success==='YES'?'b-sla-ok':(r.Success==='SKIPPED'?'b-bill':'b-sla-bad')}">${escHtml(r.Success)}</span></td>
+          <td style="white-space:nowrap">${escHtml(r.Status_Code)}${r.Close_Status ? ' ('+escHtml(r.Close_Status)+')' : ''}</td>
+          <td>${escHtml(r.Category || '-')}</td>
+          <td style="white-space:nowrap">${escHtml(r.Substation || '-')}</td>
+          <td>${escHtml(r.Consumer_Name || '-')}</td>
+          <td style="min-width:170px;font-size:0.74rem">${escHtml(r.Action_Remark || '-')}</td>
+          <td class="remarks-cell"><div>${escHtml(r.Status_Remarks || '-')}</div><div style="font-size:0.7rem;opacity:0.8;margin-top:2px">${escHtml(r.Message || '')}</div></td>
+        </tr>`).join('') + `</tbody></table>`;
+
+    document.getElementById('modalTitle').innerHTML = `${escHtml(title)} <span class="badge b-net">${closedRows.length.toLocaleString('en-IN')} Closed Tickets</span>`;
+    document.getElementById('modalCsvCnt').textContent = closedRows.length.toLocaleString('en-IN');
+    document.getElementById('modalBody').innerHTML = tblHtml;
+    document.getElementById('drillModal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+
+    const csvBtn = document.getElementById('modalCsvBtn');
+    const xlsxBtn = document.getElementById('modalXlsxBtn');
+    const oldCsv = csvBtn.onclick, oldXlsx = xlsxBtn.onclick;
+    const rowsArr = closedRows.map(r => headers.map(h => r[h] ?? ''));
+    csvBtn.onclick = e => { e.stopImmediatePropagation(); exportToCSV(`EOD_${title}`, headers, rowsArr); };
+    xlsxBtn.onclick = e => { e.stopImmediatePropagation(); exportSheetsExcel(`EOD_${title}`, [{ name: 'Closed_Tickets', headers, rows: rowsArr }]); };
+    document.getElementById('modalClose').addEventListener('click', () => { csvBtn.onclick = oldCsv; xlsxBtn.onclick = oldXlsx; }, { once: true });
+  }
+
+  function exportEodTeamWorkbook() {
+    if (!CLOSURES_DATA) { showToast('No closure analytics loaded yet.'); return; }
+    const d = CLOSURES_DATA;
+    const lbHeaders = ['Rank','Operator','Operator_ID','Login_Source','Live_Closed_CC','Pending_CP','Failed','Skipped','Total_Actions','All_Time_Closed','O&M','Bill_Related','Net_Meter','Mislocated_Swaped','First_Action','Last_Action'];
+    const lbRows = (d.leaderboard || []).map((x, idx) => [
+      idx + 1, x.operator, x.operator_id, x.source, x.live_closed, x.pending_updated, x.failed, x.skipped,
+      x.total_actions, x.all_time_closed,
+      x.by_category['O&M'] || 0, x.by_category['Bill Related'] || 0, x.by_category['Net Meter Related'] || 0,
+      x.by_category['Meter mislocated or Swaped'] || 0, x.first_time, x.last_time
+    ]);
+    const hrHeaders = ['Hour','Live_Closed_CC','Pending_CP','Operator_Breakdown'];
+    const hrRows = (d.hourly || []).map(h => [
+      h.hour, h.closed, h.pending, Object.entries(h.by_op || {}).map(([k,v]) => `${k}: ${v}`).join('; ')
+    ]);
+    const detHeaders = ['Timestamp','Date','Closed_By','Closed_By_ID','Login_Source','Complaint_No','Internal_ID','Category','Sub_Category','Substation','Division','Consumer_Name','Account_No','Status_Code','Close_Status','Action_Remark','Status_Remarks','Mode','Success','Message'];
+    const detRows = (d.records || []).map(r => detHeaders.map(k => r[k] ?? ''));
+    exportSheetsExcel(`UPPCL_1912_EOD_Team_Report_${d.selected_date}`, [
+      { name: 'Individual_Summary', headers: lbHeaders, rows: lbRows },
+      { name: 'Hourly_Velocity', headers: hrHeaders, rows: hrRows },
+      { name: 'Closed_Tickets_Detail', headers: detHeaders, rows: detRows },
+    ]);
+  }
+
+  function renderTeamAnalyticsTab() {
+    if ((OFFLINE_MODE || !AUTH_TOKEN) && !CLOSURES_DATA && !OFFLINE_RAW_CLOSURES.length) {
+      document.getElementById('tableToolbar').innerHTML = '';
+      document.getElementById('tableContainer').innerHTML = '<div style="padding:36px;text-align:center;color:var(--text-muted)">No closure history cached yet. Connect once to Live Server or load an Offline Snapshot (.json) to view Team &amp; EOD analytics offline.</div>';
+      document.getElementById('paginationBar').innerHTML = '';
+      return;
+    }
+    if (!CLOSURES_DATA) {
+      document.getElementById('tableContainer').innerHTML = '<div style="padding:36px;text-align:center;color:var(--text-muted)">Loading live Team &amp; EOD closure analytics...</div>';
+      fetchClosuresAnalytics(true);
+      return;
+    }
+
+    const d = CLOSURES_DATA;
+    const s = d.summary || {};
+    const lb = d.leaderboard || [];
+    const recs = d.records || [];
+    const dateOpts = (d.dates || []).map(dt => `<option value="${escHtml(dt)}" ${TEAM_DATE_FILTER === dt ? 'selected' : ''}>${escHtml(dt)}</option>`).join('');
+    const opOpts = (d.operators || []).map(op => `<option value="${escHtml(op)}" ${TEAM_OP_FILTER === op ? 'selected' : ''}>${escHtml(op)}</option>`).join('');
+
+    CURRENT_TAB_EXPORT = {
+      name: `EOD_Individual_Summary_${d.selected_date}`,
+      headers: ['Rank','Operator','Source','Live_Closed_CC','Pending_CP','Failed','All_Time_Closed','O&M','Bill','Net_Meter','Swap','First_Action','Last_Action'],
+      rows: lb.map((x, i) => [i+1, x.operator, x.source, x.live_closed, x.pending_updated, x.failed, x.all_time_closed, x.by_category['O&M']||0, x.by_category['Bill Related']||0, x.by_category['Net Meter Related']||0, x.by_category['Meter mislocated or Swaped']||0, x.first_time, x.last_time])
+    };
+
+    document.getElementById('tableToolbar').innerHTML = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="teamDateSel" class="select" style="width:auto;">
+          <option value="today" ${TEAM_DATE_FILTER==='today'?'selected':''}>📅 Today (${escHtml(d.today)})</option>
+          <option value="yesterday" ${TEAM_DATE_FILTER==='yesterday'?'selected':''}>📅 Yesterday</option>
+          <option value="all" ${TEAM_DATE_FILTER==='all'?'selected':''}>📅 All Time</option>
+          ${dateOpts}
+        </select>
+        <select id="teamOpSel" class="select" style="width:auto;">
+          <option value="">👥 All Operators (${(d.operators||[]).length})</option>
+          ${opOpts}
+        </select>
+        <label style="display:inline-flex;align-items:center;gap:5px;font-size:0.76rem;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="teamDryChk" ${TEAM_INC_DRY?'checked':''} /> Include Dry-Runs
+        </label>
+        <button class="btn btn-sm" id="btnRefreshTeam">🔄 Refresh</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-excel btn-sm" id="btnExportEodXlsx">📊 Download Full EOD Excel Report</button>
+      </div>`;
+
+    document.getElementById('teamDateSel').addEventListener('change', e => { TEAM_DATE_FILTER = e.target.value; fetchClosuresAnalytics(true); });
+    document.getElementById('teamOpSel').addEventListener('change', e => { TEAM_OP_FILTER = e.target.value; fetchClosuresAnalytics(true); });
+    document.getElementById('teamDryChk').addEventListener('change', e => { TEAM_INC_DRY = e.target.checked; fetchClosuresAnalytics(true); });
+    document.getElementById('btnRefreshTeam').addEventListener('click', () => fetchClosuresAnalytics(true));
+    document.getElementById('btnExportEodXlsx').addEventListener('click', exportEodTeamWorkbook);
+
+    const maxClosed = Math.max(...lb.map(x => x.live_closed), 1);
+    const maxHr = Math.max(...(d.hourly || []).map(h => h.closed + h.pending), 1);
+
+    const qInfo = d.queue && d.queue.queue && d.queue.queue.length
+      ? `<div style="margin-bottom:12px;padding:10px 14px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:0.78rem;">
+          <strong>⏳ Active Team Closure Queue (${d.queue.queue_depth}):</strong> ` +
+          d.queue.queue.map(q => `#${q.position} <strong>${escHtml(q.operator)}</strong> (${q.processed}/${q.total} ${q.status})`).join(' • ') + `</div>`
+      : '';
+
+    const kpiStrip = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;padding:12px;">
+        <button class="strip-card" style="--accent:#10b981" id="eodKpiClosed"><div><div class="strip-title">Live Closed (CC)</div><div class="strip-sub">Selected Period • Click to view</div></div><div class="strip-num">${(s.live_closed||0).toLocaleString('en-IN')}</div></button>
+        <button class="strip-card" style="--accent:#0ea5e9" id="eodKpiAllTime"><div><div class="strip-title">All-Time Live Closed</div><div class="strip-sub">Cumulative across all shifts</div></div><div class="strip-num">${(s.all_time_live_closed||0).toLocaleString('en-IN')}</div></button>
+        <button class="strip-card" style="--accent:#f59e0b" id="eodKpiPending"><div><div class="strip-title">Updated Pending (CP)</div><div class="strip-sub">Marked pending in period</div></div><div class="strip-num">${(s.pending_updated||0).toLocaleString('en-IN')}</div></button>
+        <button class="strip-card" style="--accent:#8b5cf6" id="eodKpiOps"><div><div class="strip-title">Active Operators</div><div class="strip-sub">Users who closed tickets</div></div><div class="strip-num">${(s.active_operators||0).toLocaleString('en-IN')}</div></button>
+        <button class="strip-card" style="--accent:#ef4444" id="eodKpiFail"><div><div class="strip-title">Failed / Skipped</div><div class="strip-sub">Click to inspect exceptions</div></div><div class="strip-num">${((s.failed||0)+(s.skipped||0)).toLocaleString('en-IN')}</div></button>
+      </div>`;
+
+    const lbTable = !lb.length
+      ? '<div style="padding:28px;text-align:center;color:var(--text-muted)">No closures recorded for this date yet. Close tickets from the dashboard and individual live counts will appear here automatically.</div>'
+      : `<table>
+          <thead><tr>
+            <th>Rank</th>
+            <th>Operator (Genus / Direct)</th>
+            <th class="num">Live Closed (CC)</th>
+            <th class="num">Pending (CP)</th>
+            <th class="num">Failed / Skip</th>
+            <th class="num">O&amp;M</th>
+            <th class="num">Bill</th>
+            <th class="num">Net Meter</th>
+            <th class="num">Swap</th>
+            <th class="num">All-Time Closed</th>
+            <th>Activity Window</th>
+            <th style="min-width:130px">Share</th>
+          </tr></thead>
+          <tbody>${lb.map((x, idx) => {
+            const pct = s.live_closed ? (x.live_closed / s.live_closed * 100).toFixed(1) : '0.0';
+            const barW = Math.round((x.live_closed / maxClosed) * 100);
+            const t1 = (x.first_time || '').slice(11, 16);
+            const t2 = (x.last_time || '').slice(11, 16);
+            const medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : `#${idx+1}`));
+            return `<tr>
+              <td style="font-weight:800">${medal}</td>
+              <td><div style="font-weight:800">${escHtml(x.operator)}</div><div style="font-size:0.7rem;color:var(--text-muted)">${escHtml(x.source)}${x.operator_id ? ' • '+escHtml(x.operator_id) : ''}</div></td>
+              <td class="num"><button class="cnt-btn eod-op-btn" style="--accent:#10b981" data-op="${escHtml(x.operator)}" data-kind="cc">${x.live_closed}</button></td>
+              <td class="num">${x.pending_updated ? `<button class="cnt-btn eod-op-btn" style="--accent:#f59e0b" data-op="${escHtml(x.operator)}" data-kind="cp">${x.pending_updated}</button>` : '<span class="cnt-zero">0</span>'}</td>
+              <td class="num">${(x.failed+x.skipped) ? `<button class="cnt-btn eod-op-btn" style="--accent:#ef4444" data-op="${escHtml(x.operator)}" data-kind="err">${x.failed+x.skipped}</button>` : '<span class="cnt-zero">0</span>'}</td>
+              <td class="num">${x.by_category['O&M'] || 0}</td>
+              <td class="num">${x.by_category['Bill Related'] || 0}</td>
+              <td class="num">${x.by_category['Net Meter Related'] || 0}</td>
+              <td class="num">${x.by_category['Meter mislocated or Swaped'] || 0}</td>
+              <td class="num" style="font-weight:800;color:#0ea5e9">${x.all_time_closed}</td>
+              <td style="font-size:0.73rem;white-space:nowrap;color:var(--text-muted)">${t1 && t2 ? `${t1} → ${t2}` : '-'}</td>
+              <td><div style="font-size:0.71rem;font-weight:700;margin-bottom:3px">${pct}%</div><div class="hbar-track"><div class="hbar-fill" style="width:${barW}%;background:linear-gradient(90deg,#0ea5e9,#10b981)"></div></div></td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`;
+
+    const hourlyHtml = `
+      <div style="padding:14px 16px;border-top:1px solid var(--border);">
+        <div style="font-size:0.84rem;font-weight:800;margin-bottom:8px;">⏱ Hourly Closure Velocity (${escHtml(d.selected_date)}) — Click any hour bar to inspect</div>
+        <div style="display:flex;align-items:flex-end;gap:8px;height:130px;padding-top:18px;overflow-x:auto;">
+          ${(d.hourly || []).map(h => {
+            const tot = h.closed + h.pending;
+            const px = tot ? Math.max(10, Math.round((tot / maxHr) * 86)) : 3;
+            const tip = `${h.hour}: ${h.closed} Closed, ${h.pending} Pending` + (Object.keys(h.by_op||{}).length ? ' | ' + Object.entries(h.by_op).map(([k,v])=>`${k}:${v}`).join(', ') : '');
+            return `<div style="flex:1;min-width:44px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;">
+              <span style="font-size:0.7rem;font-weight:800;color:${tot?'var(--text)':'var(--text-dim)'}">${tot || ''}</span>
+              <div class="eod-hr-bar" data-hr="${escHtml(h.hour.slice(0,2))}" title="${escHtml(tip)}" style="width:28px;height:${px}px;border-radius:6px 6px 2px 2px;cursor:${tot?'pointer':'default'};background:${tot?'linear-gradient(180deg,#10b981,#0ea5e9)':'var(--pill-bg)'};"></div>
+              <span style="font-size:0.68rem;color:var(--text-muted)">${escHtml(h.hour.slice(0,2))}h</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+
+    const container = document.getElementById('tableContainer');
+    container.innerHTML = qInfo + kpiStrip + lbTable + hourlyHtml;
+    document.getElementById('paginationBar').innerHTML = '';
+
+    document.getElementById('eodKpiClosed')?.addEventListener('click', () => openClosedRecordsModal(`Live Closed (${d.selected_date})`, recs.filter(r => r.Mode !== 'DRY_RUN' && r.Success === 'YES' && r.Status_Code === 'CC')));
+    document.getElementById('eodKpiPending')?.addEventListener('click', () => openClosedRecordsModal(`Updated Pending (${d.selected_date})`, recs.filter(r => r.Mode !== 'DRY_RUN' && r.Success === 'YES' && r.Status_Code === 'CP')));
+    document.getElementById('eodKpiFail')?.addEventListener('click', () => openClosedRecordsModal(`Failed / Skipped (${d.selected_date})`, recs.filter(r => r.Success !== 'YES')));
+    document.getElementById('eodKpiAllTime')?.addEventListener('click', () => { TEAM_DATE_FILTER = 'all'; fetchClosuresAnalytics(true); });
+
+    container.querySelectorAll('.eod-op-btn').forEach(btn => btn.addEventListener('click', () => {
+      const op = btn.dataset.op, kind = btn.dataset.kind;
+      const rows = recs.filter(r => (r.Closed_By || 'Operator') === op && (
+        kind === 'cc' ? (r.Mode !== 'DRY_RUN' && r.Success === 'YES' && r.Status_Code === 'CC') :
+        kind === 'cp' ? (r.Mode !== 'DRY_RUN' && r.Success === 'YES' && r.Status_Code === 'CP') :
+        r.Success !== 'YES'
+      ));
+      openClosedRecordsModal(`${op} — ${kind.toUpperCase()} (${d.selected_date})`, rows);
+    }));
+    container.querySelectorAll('.eod-hr-bar').forEach(bar => bar.addEventListener('click', () => {
+      const hr = bar.dataset.hr;
+      const rows = recs.filter(r => r.Hour === hr && r.Mode !== 'DRY_RUN' && r.Success === 'YES');
+      if (rows.length) openClosedRecordsModal(`Closed at ${hr}:00–${hr}:59 (${d.selected_date})`, rows);
+    }));
+  }
+
+  function renderClosedHistoryTab() {
+    if ((OFFLINE_MODE || !AUTH_TOKEN) && !CLOSURES_DATA && !OFFLINE_RAW_CLOSURES.length) {
+      document.getElementById('tableToolbar').innerHTML = '';
+      document.getElementById('tableContainer').innerHTML = '<div style="padding:36px;text-align:center;color:var(--text-muted)">No closed tickets history in this offline file. Connect once to Live Server or load an Offline Snapshot (.json).</div>';
+      document.getElementById('paginationBar').innerHTML = '';
+      return;
+    }
+    if (!CLOSURES_DATA) {
+      document.getElementById('tableContainer').innerHTML = '<div style="padding:36px;text-align:center;color:var(--text-muted)">Loading previously closed tickets...</div>';
+      fetchClosuresAnalytics(true);
+      return;
+    }
+    const d = CLOSURES_DATA;
+    const q = TAB_SEARCH.trim().toLowerCase();
+    const view = (d.records || []).filter(r => !q || [r.Complaint_No, r.Closed_By, r.Substation, r.Consumer_Name, r.Action_Remark, r.Status_Remarks, r.Category].join(' ').toLowerCase().includes(q));
+    const totalPages = Math.max(1, Math.ceil(view.length / MASTER_PAGE_SIZE));
+    if (CLOSED_PAGE > totalPages) CLOSED_PAGE = totalPages;
+    const start = (CLOSED_PAGE - 1) * MASTER_PAGE_SIZE;
+    const pageRows = view.slice(start, start + MASTER_PAGE_SIZE);
+
+    const expCols = ['Timestamp','Closed_By','Login_Source','Complaint_No','Mode','Success','Status_Code','Close_Status','Category','Sub_Category','Substation','Consumer_Name','Account_No','Action_Remark','Status_Remarks','Message'];
+    CURRENT_TAB_EXPORT = { name: `Closed_Tickets_History_${d.selected_date}`, headers: expCols, rows: view.map(r => expCols.map(c => r[c] ?? '')) };
+
+    const dateOpts = (d.dates || []).map(dt => `<option value="${escHtml(dt)}" ${TEAM_DATE_FILTER === dt ? 'selected' : ''}>${escHtml(dt)}</option>`).join('');
+    const opOpts = (d.operators || []).map(op => `<option value="${escHtml(op)}" ${TEAM_OP_FILTER === op ? 'selected' : ''}>${escHtml(op)}</option>`).join('');
+
+    document.getElementById('tableToolbar').innerHTML = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input type="text" id="closedSearchInp" class="input" style="max-width:260px" value="${escHtml(TAB_SEARCH)}" placeholder="🔍 Search closed tickets..." />
+        <select id="closedDateSel" class="select" style="width:auto;">
+          <option value="today" ${TEAM_DATE_FILTER==='today'?'selected':''}>Today (${escHtml(d.today)})</option>
+          <option value="yesterday" ${TEAM_DATE_FILTER==='yesterday'?'selected':''}>Yesterday</option>
+          <option value="all" ${TEAM_DATE_FILTER==='all'?'selected':''}>All Time</option>
+          ${dateOpts}
+        </select>
+        <select id="closedOpSel" class="select" style="width:auto;">
+          <option value="">All Operators</option>
+          ${opOpts}
+        </select>
+        <label style="display:inline-flex;align-items:center;gap:5px;font-size:0.76rem;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="closedDryChk" ${TEAM_INC_DRY?'checked':''} /> Include Dry-Runs
+        </label>
+      </div>
+      <div style="font-size:0.76rem;color:var(--text-muted)">Showing <strong>${view.length.toLocaleString('en-IN')}</strong> previously closed/actioned tickets</div>`;
+
+    document.getElementById('closedSearchInp').addEventListener('input', e => { TAB_SEARCH = e.target.value; CLOSED_PAGE = 1; renderClosedHistoryTab(); });
+    document.getElementById('closedDateSel').addEventListener('change', e => { TEAM_DATE_FILTER = e.target.value; CLOSED_PAGE = 1; fetchClosuresAnalytics(true); });
+    document.getElementById('closedOpSel').addEventListener('change', e => { TEAM_OP_FILTER = e.target.value; CLOSED_PAGE = 1; fetchClosuresAnalytics(true); });
+    document.getElementById('closedDryChk').addEventListener('change', e => { TEAM_INC_DRY = e.target.checked; CLOSED_PAGE = 1; fetchClosuresAnalytics(true); });
+
+    document.getElementById('tableContainer').innerHTML = !pageRows.length
+      ? '<div style="padding:36px;text-align:center;color:var(--text-muted)">No previously closed tickets match these filters.</div>'
+      : `<table>
+          <thead><tr><th>#</th><th>Timestamp</th><th>Closed By</th><th>Complaint No</th><th>Mode</th><th>Result</th><th>Action Status</th><th>Category</th><th>Substation</th><th>Consumer</th><th>Action Remark</th><th>Status Remarks &amp; Feedback</th></tr></thead>
+          <tbody>${pageRows.map((r, i) => `<tr>
+            <td style="color:var(--text-dim)">${start+i+1}</td>
+            <td style="white-space:nowrap;font-size:0.73rem">${escHtml(r.Timestamp)}</td>
+            <td style="font-weight:700;white-space:nowrap">${escHtml(r.Closed_By)} <span style="font-size:0.68rem;color:var(--text-muted)">(${escHtml(r.Login_Source||'Direct')})</span></td>
+            <td style="font-family:var(--font-mono);font-weight:700;white-space:nowrap">${escHtml(r.Complaint_No)}</td>
+            <td><span class="badge ${r.Mode==='DRY_RUN'?'b-bill':'b-net'}">${r.Mode==='DRY_RUN'?'Dry-Run':'LIVE'}</span></td>
+            <td><span class="badge ${r.Success==='YES'?'b-sla-ok':(r.Success==='SKIPPED'?'b-bill':'b-sla-bad')}">${escHtml(r.Success)}</span></td>
+            <td style="white-space:nowrap">${escHtml(r.Status_Code)}${r.Close_Status?' ('+escHtml(r.Close_Status)+')':''}</td>
+            <td>${escHtml(r.Category||'-')}</td>
+            <td style="white-space:nowrap">${escHtml(r.Substation||'-')}</td>
+            <td>${escHtml(r.Consumer_Name||'-')}</td>
+            <td style="min-width:165px;font-size:0.74rem">${escHtml(r.Action_Remark||'-')}</td>
+            <td class="remarks-cell"><div>${escHtml(r.Status_Remarks||'-')}</div><div style="font-size:0.7rem;opacity:0.78;margin-top:2px">${escHtml(r.Message||'')}</div></td>
+          </tr>`).join('')}</tbody>
+        </table>`;
+
+    document.getElementById('paginationBar').innerHTML = `
+      <div>Showing ${view.length ? start + 1 : 0}–${Math.min(start + MASTER_PAGE_SIZE, view.length)} of ${view.length.toLocaleString('en-IN')}</div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="btn btn-sm" id="clPgPrev" ${CLOSED_PAGE <= 1 ? 'disabled' : ''}>◀ Prev</button>
+        <span>Page <strong>${CLOSED_PAGE}</strong> / ${totalPages}</span>
+        <button class="btn btn-sm" id="clPgNext" ${CLOSED_PAGE >= totalPages ? 'disabled' : ''}>Next ▶</button>
+      </div>`;
+    document.getElementById('clPgPrev')?.addEventListener('click', () => { CLOSED_PAGE--; renderClosedHistoryTab(); });
+    document.getElementById('clPgNext')?.addEventListener('click', () => { CLOSED_PAGE++; renderClosedHistoryTab(); });
+  }
+
   function renderActiveTab() {
     if (CURRENT_TAB === 'substation') renderPivotTable('SUBSTATION', 'Substation');
     else if (CURRENT_TAB === 'division') renderPivotTable('DIV_XEN', 'Division / XEN');
     else if (CURRENT_TAB === 'subcat') renderSubCatBasisTable();
     else if (CURRENT_TAB === 'crosstab') renderPivotTable('COM_SUB_TYPE_NAME', 'Portal Sub-Type');
+    else if (CURRENT_TAB === 'team') renderTeamAnalyticsTab();
+    else if (CURRENT_TAB === 'closed') renderClosedHistoryTab();
     else renderMasterTable();
   }
 
@@ -2328,6 +3318,14 @@
   document.getElementById('pollIntervalSel').addEventListener('change', restartPolling);
   document.getElementById('btnSync1912').addEventListener('click', triggerPortalSync);
   document.getElementById('btnAuthMenu').addEventListener('click', () => openAuthOverlay(''));
+  document.getElementById('operatorPill').addEventListener('click', () => openAuthOverlay('Switch operator or re-authenticate:'));
+  document.getElementById('todayClosedPill').addEventListener('click', () => {
+    document.querySelectorAll('#tabGroup .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'team'));
+    CURRENT_TAB = 'team';
+    fetchClosuresAnalytics(true);
+    renderActiveTab();
+    document.getElementById('tabGroup').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   document.getElementById('btnAuthLogin').addEventListener('click', doLogin);
   document.getElementById('authPassword').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   document.getElementById('btnAuthOffline').addEventListener('click', () => { closeAuthOverlay(); document.getElementById('csvUpload').click(); });
@@ -2403,7 +3401,7 @@
   document.getElementById('btnFetchLiveOpts').addEventListener('click', fetchLivePortalOptions);
   document.getElementById('closeStopBtn').addEventListener('click', async () => {
     try {
-      await apiFetch('/api/close-stop', { method: 'POST', body: '{}' });
+      await apiFetch('/api/close-stop', { method: 'POST', body: JSON.stringify({ job_id: window.__ACTIVE_CLOSE_JOB_ID || '' }) });
       showToast('Stop requested — halting after current complaint...');
     } catch (_) {}
   });
@@ -2419,15 +3417,155 @@
     document.getElementById('closeRemarksTxt').value = ch.textContent;
   }));
   document.getElementById('closeSubmitBtn').addEventListener('click', submitCloseRequest);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeCloseModal(); closeModal(); } });
+  async function loadRightsModalData() {
+    const box = document.getElementById('rightsRecentBox');
+    box.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:0.78rem;">Loading access rights...</div>';
+    try {
+      const res = await apiFetch('/api/access-rights');
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      document.getElementById('rightsClosersTxt').value = (data.authorized_closers || []).join('\n');
+      document.getElementById('rightsAdminsTxt').value = (data.admins || []).join('\n');
+      document.getElementById('rightsViewerPwdInp').value = '';
+      document.getElementById('rightsClearViewerPwdChk').checked = false;
+      document.getElementById('rightsViewerPwdStatus').textContent = data.has_viewer_password ? '(Active)' : '(Not Set)';
+
+      const recent = data.recent_users || [];
+      if (!recent.length) {
+        box.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:0.78rem;">No teammates have signed in during this server session yet. You can pre-add names/IDs below.</div>';
+      } else {
+        box.innerHTML = `<table>
+          <thead><tr><th>User</th><th>Source</th><th>Role</th><th>Last Seen</th><th>Quick Action</th></tr></thead>
+          <tbody>${recent.map(u => {
+            const roleBadge = u.role === 'Admin' ? 'b-unc' : (u.role === 'Closer' ? 'b-net' : 'b-bill');
+            const btns = u.force_viewer
+              ? '<span style="font-size:0.71rem;color:var(--text-muted);">Signed in with Viewer Password</span>'
+              : (u.can_close
+                ? `<button type="button" class="btn btn-sm btn-danger rights-qact" data-act="revoke_closer" data-tgt="${escHtml(u.name)}">Revoke &rarr; Viewer</button>`
+                : `<button type="button" class="btn btn-sm btn-excel rights-qact" data-act="grant_closer" data-tgt="${escHtml(u.name)}">Grant Close Right</button>`) +
+                (u.role !== 'Admin' ? ` <button type="button" class="btn btn-sm rights-qact" data-act="grant_admin" data-tgt="${escHtml(u.name)}">Make Admin</button>` : '');
+            return `<tr>
+              <td><strong>${escHtml(u.name)}</strong>${u.id ? ` <span style="font-size:0.7rem;color:var(--text-muted)">(${escHtml(u.id)})</span>` : ''}</td>
+              <td style="font-size:0.73rem">${escHtml(u.source)}</td>
+              <td><span class="badge ${roleBadge}">${escHtml(u.role)}</span></td>
+              <td style="font-size:0.72rem;white-space:nowrap;color:var(--text-muted)">${escHtml((u.last_seen||'').slice(11,19))}</td>
+              <td style="white-space:nowrap">${btns}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>`;
+        box.querySelectorAll('.rights-qact').forEach(b => b.addEventListener('click', async () => {
+          try {
+            const r = await apiFetch('/api/access-rights', {
+              method: 'POST',
+              body: JSON.stringify({ action: b.dataset.act, target: b.dataset.tgt })
+            });
+            const d = await r.json();
+            if (!r.ok || !d.ok) throw new Error(d.error || 'Failed');
+            showToast(`Updated rights for ${b.dataset.tgt}`);
+            await loadRightsModalData();
+            await fetchLiveData(true);
+          } catch (err) { showToast('Error: ' + err.message); }
+        }));
+      }
+    } catch (e) {
+      box.innerHTML = `<div style="padding:14px;color:#ef4444;font-size:0.78rem;">${escHtml(e.message)}</div>`;
+    }
+  }
+
+  function openRightsModal() {
+    if (!isUserAdmin()) { showToast('Admin rights required.'); return; }
+    document.getElementById('rightsModal').classList.add('open');
+    loadRightsModalData();
+  }
+  function closeRightsModal() {
+    document.getElementById('rightsModal').classList.remove('open');
+  }
+
+  document.getElementById('btnManageRights').addEventListener('click', openRightsModal);
+  document.getElementById('btnRefreshRights').addEventListener('click', loadRightsModalData);
+  document.getElementById('rightsModalX').addEventListener('click', closeRightsModal);
+  document.getElementById('rightsCancelBtn').addEventListener('click', closeRightsModal);
+  document.getElementById('rightsModal').addEventListener('click', e => { if (e.target.id === 'rightsModal') closeRightsModal(); });
+  document.getElementById('rightsSaveBtn').addEventListener('click', async () => {
+    const payload = {
+      authorized_closers: document.getElementById('rightsClosersTxt').value,
+      admins: document.getElementById('rightsAdminsTxt').value,
+    };
+    const vp = document.getElementById('rightsViewerPwdInp').value.trim();
+    if (document.getElementById('rightsClearViewerPwdChk').checked) payload.viewer_password = '';
+    else if (vp) payload.viewer_password = vp;
+    try {
+      const res = await apiFetch('/api/access-rights', { method: 'POST', body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      showToast('Access rights saved & enforced immediately!');
+      await loadRightsModalData();
+      await fetchLiveData(true);
+    } catch (e) { showToast('Error: ' + e.message); }
+  });
+
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeRightsModal(); closeCloseModal(); closeModal(); } });
 
   document.getElementById('btnLoadCsv').addEventListener('click', () => document.getElementById('csvUpload').click());
+  document.getElementById('btnSaveOfflineCopy').addEventListener('click', savePortableOfflineCopy);
+  document.getElementById('btnBannerSaveOffline').addEventListener('click', savePortableOfflineCopy);
+  document.getElementById('btnBannerLoadFile').addEventListener('click', () => document.getElementById('csvUpload').click());
+  document.getElementById('btnRetryLiveServer').addEventListener('click', retryLiveConnection);
+
+  document.getElementById('btnOpenOfflineCached').addEventListener('click', async () => {
+    const errEl = document.getElementById('authErr');
+    if (CACHED_LOCAL_META && Array.isArray(CACHED_LOCAL_META.rows) && CACHED_LOCAL_META.rows.length) {
+      const cachedRaw = await idbGet('latest_closures_raw');
+      const bundle = Object.assign({}, CACHED_LOCAL_META, { closures_records: Array.isArray(cachedRaw) ? cachedRaw : [] });
+      enterOfflineSnapshotMode(bundle, 'Browser Local Cache');
+      return;
+    }
+    if (CLOUD_ENC_META && CLOUD_ENC_META.ciphertext) {
+      const pwd = document.getElementById('authPassword').value;
+      if (!pwd) {
+        errEl.textContent = 'Enter your Access Password above to unlock the encrypted offline snapshot.';
+        document.getElementById('authPassword').focus();
+        return;
+      }
+      errEl.textContent = 'Decrypting offline snapshot locally...';
+      try {
+        const dec = await decryptCloudOfflineSnapshot(CLOUD_ENC_META, pwd);
+        await idbPut('latest_data', dec);
+        if (Array.isArray(dec.closures_records)) await idbPut('latest_closures_raw', dec.closures_records);
+        enterOfflineSnapshotMode(dec, 'Encrypted Offline Snapshot');
+      } catch (e) {
+        errEl.textContent = e.message || 'Could not decrypt offline snapshot (check password).';
+      }
+    }
+  });
+
   document.getElementById('csvUpload').addEventListener('change', e => {
     const file = e.target.files?.[0]; if (!file) return;
     const reader = new FileReader();
-    reader.onload = ev => {
+    reader.onload = async ev => {
       try {
-        const m = parseCSV(String(ev.target.result || ''));
+        const rawText = String(ev.target.result || '');
+        if (file.name.toLowerCase().endsWith('.json') || rawText.trim().startsWith('{')) {
+          const obj = JSON.parse(rawText);
+          if (obj && obj.encrypted && obj.ciphertext) {
+            const pwd = prompt('Enter Access Password to decrypt this offline snapshot:');
+            if (!pwd) return;
+            const dec = await decryptCloudOfflineSnapshot(obj, pwd);
+            await idbPut('latest_data', dec);
+            if (Array.isArray(dec.closures_records)) await idbPut('latest_closures_raw', dec.closures_records);
+            enterOfflineSnapshotMode(dec, `Encrypted File (${file.name})`);
+            return;
+          }
+          if (obj && Array.isArray(obj.rows)) {
+            await idbPut('latest_data', obj);
+            if (Array.isArray(obj.closures_records)) await idbPut('latest_closures_raw', obj.closures_records);
+            enterOfflineSnapshotMode(obj, `Snapshot File (${file.name})`);
+            return;
+          }
+          throw new Error('Unrecognized JSON snapshot format.');
+        }
+
+        const m = parseCSV(rawText);
         if (m.length < 2) throw new Error('Empty CSV');
         const hdr = m[0].map(h => h.trim()), idx = n => hdr.indexOf(n);
         const rows = [];
@@ -2445,13 +3583,16 @@
             g('Internal_ID').replace(/\.0$/,''), g('JE_MOBILE').replace(/\.0$/,''), g('AE_MOBILE').replace(/\.0$/,''), g('XEN_MOBILE').replace(/\.0$/,'')
           ]);
         }
-        OFFLINE_MODE = true;
-        ALL_RECORDS = hydrateRows(DEFAULT_COLS, rows);
-        setLiveBadge('offline', 'Offline CSV');
-        document.getElementById('datasetMeta').textContent = `Offline Local Mode • ${ALL_RECORDS.length.toLocaleString('en-IN')} Complaints • ${file.name}`;
-        populateFilterDropdowns(); applyFilters();
-        showToast(`Loaded ${ALL_RECORDS.length} rows offline`);
-      } catch (err) { alert('CSV Error: ' + err.message); }
+        const snap = {
+          snapshot: `${file.name} (${new Date().toLocaleString('en-IN')})`,
+          saved_at: new Date().toLocaleString('en-IN'),
+          total: rows.length,
+          cols: DEFAULT_COLS,
+          rows,
+        };
+        await idbPut('latest_data', snap);
+        enterOfflineSnapshotMode(snap, `Local CSV (${file.name})`);
+      } catch (err) { alert('Load Error: ' + err.message); }
       e.target.value = '';
     };
     reader.readAsText(file);
@@ -2459,16 +3600,29 @@
 
   (async () => {
     API_BASE = await discoverApiUrl();
-    if (AUTH_TOKEN) {
-      try {
-        const res = await fetch(`${API_BASE}/api/health`, { cache: 'no-store' });
-        if (res.ok) {
-          await fetchLiveData(true);
-          if (AUTH_TOKEN) { restartPolling(); return; }
-        }
-      } catch (_) {}
+    let serverAlive = false;
+    try {
+      const res = await fetch(`${API_BASE}/api/health`, { cache: 'no-store' });
+      serverAlive = res.ok;
+    } catch (_) {}
+
+    if (serverAlive && AUTH_TOKEN) {
+      await fetchLiveData(true);
+      await fetchClosuresAnalytics(true);
+      if (AUTH_TOKEN) { restartPolling(); return; }
     }
-    openAuthOverlay('');
+
+    await probeOfflineSources();
+
+    // If server is offline AND this browser already signed in before & has a local cached snapshot, auto-enter Offline Working Mode immediately!
+    if (!serverAlive && AUTH_TOKEN && CACHED_LOCAL_META && Array.isArray(CACHED_LOCAL_META.rows) && CACHED_LOCAL_META.rows.length) {
+      const cachedRaw = await idbGet('latest_closures_raw');
+      const bundle = Object.assign({}, CACHED_LOCAL_META, { closures_records: Array.isArray(cachedRaw) ? cachedRaw : [] });
+      enterOfflineSnapshotMode(bundle, 'Browser Auto-Cache (Server Offline)');
+      return;
+    }
+
+    openAuthOverlay(serverAlive ? '' : 'Live server is currently offline — you can work on Previous Captured Data below.');
   })();
 })();
 </script>
