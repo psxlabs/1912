@@ -1378,10 +1378,37 @@
         </div>
       </div>
 
+      <div id="masterAutoSyncBox" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.34);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="field-lbl" style="margin:0;color:#10b981;">🔄 Auto-Sync Users from psxlabs.github.io/genus (Background + Live Same-Origin)</span>
+          <span id="autoSyncStatusBadge" class="badge b-net" style="font-size:0.7rem;">Idle</span>
+        </div>
+        <div style="font-size:0.73rem;color:var(--text-muted);margin-top:4px;">
+          <strong>1) Automatic Same-Origin Sync:</strong> Whenever Master Admin adds/edits users on <code>psxlabs.github.io/genus</code> in this browser, they sync to <code>/1912</code> automatically.<br>
+          <strong>2) Server Background Auto-Pull:</strong> Point to your Genus users Firebase RTDB / Supabase / GitHub JSON URL (or local file) so the Host PC syncs automatically even when your browser is closed.
+        </div>
+        <div style="display:grid;grid-template-columns:2fr 1.2fr 95px;gap:8px;margin-top:8px;">
+          <input type="text" id="asSourceUrlInp" class="input" placeholder="Genus Users Source URL (Firebase .json / Supabase / GitHub raw / local file)" />
+          <input type="password" id="asAuthHdrInp" class="input" placeholder="Optional Auth Header (Bearer ... / apikey:...)" />
+          <input type="number" id="asIntervalInp" class="input" min="0" max="3600" value="60" title="Auto-sync interval in seconds (0 = off)" placeholder="60s" />
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap;">
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:0.74rem;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="asPruneChk" /> Auto-disable users deleted from Genus Portal
+          </label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="btnScanSameOriginNow" title="Scan browser localStorage shared with psxlabs.github.io/genus">🌐 Sync Browser Genus Now</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnSaveAutoSync">💾 Save Auto-Sync</button>
+            <button type="button" class="btn btn-excel btn-sm" id="btnRunAutoSyncNow">🔄 Sync URL Now</button>
+          </div>
+        </div>
+        <div id="asLastMsgLbl" style="font-size:0.72rem;color:var(--text-muted);margin-top:6px;"></div>
+      </div>
+
       <div id="masterBulkSyncBox" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="field-lbl" style="margin:0;color:#10b981;">📥 Bulk Sync / Import Users from psxlabs.github.io/genus</span>
-          <button type="button" class="btn btn-sm" id="btnToggleGenusSyncPanel">Show / Hide Import</button>
+          <span class="field-lbl" style="margin:0;color:#10b981;">📥 Manual Bulk Paste &amp; Genus Sync API Key</span>
+          <button type="button" class="btn btn-sm" id="btnToggleGenusSyncPanel">Show / Hide</button>
         </div>
         <div id="genusSyncPanelInner" style="display:none;margin-top:8px;">
           <div style="font-size:0.73rem;color:var(--text-muted);margin-bottom:6px;">
@@ -2182,6 +2209,7 @@
       LAST_HIST_REV = -1;
       await fetchLiveData(true);
       await fetchClosuresAnalytics(true);
+      if (isUserMasterAdmin()) autoSyncSameOriginGenusUsers(false);
       restartPolling();
     } catch (e) {
       if (CLOUD_ENC_META && CLOUD_ENC_META.ciphertext) {
@@ -3524,11 +3552,119 @@
     } catch (e) { showToast('Error: ' + e.message); }
   }
 
+  function populateAutoSyncUI(asObj) {
+    if (!asObj) return;
+    const uEl = document.getElementById('asSourceUrlInp');
+    const iEl = document.getElementById('asIntervalInp');
+    const pEl = document.getElementById('asPruneChk');
+    const bEl = document.getElementById('autoSyncStatusBadge');
+    const mEl = document.getElementById('asLastMsgLbl');
+    if (uEl) uEl.value = asObj.source_url || '';
+    if (iEl) iEl.value = asObj.interval_sec ?? 60;
+    if (pEl) pEl.checked = Boolean(asObj.prune_missing);
+    if (bEl) {
+      if (asObj.last_ok === true) { bEl.className = 'badge b-sla-ok'; bEl.textContent = 'Synced ✓'; }
+      else if (asObj.last_ok === false) { bEl.className = 'badge b-sla-bad'; bEl.textContent = 'Sync Issue'; }
+      else { bEl.className = 'badge b-om'; bEl.textContent = asObj.source_url ? 'Active' : 'Same-Origin Ready'; }
+    }
+    if (mEl) {
+      mEl.textContent = (asObj.last_sync_at ? `[${asObj.last_sync_at}] ` : '') + (asObj.last_message || '');
+    }
+  }
+
+  let LAST_BROWSER_GENUS_FP = '';
+
+  function collectSameOriginGenusUsers() {
+    const found = [];
+    const seen = new Set();
+    const tryAdd = item => {
+      if (!item || typeof item !== 'object') return;
+      const uid = String(item.user_id || item.userid || item.username || item.login || item.id || item.email || '').trim().toLowerCase().replace(/\s+/g, '');
+      const pwd = String(item.password || item.pass || item.pwd || item.pin || '').trim();
+      const phash = String(item.password_hash || item.passwordHash || item.passHash || item.hash || item.sha256 || '').trim();
+      if (!uid || uid.length < 2 || (!pwd && !phash) || seen.has(uid)) return;
+      seen.add(uid);
+      found.push({
+        user_id: uid,
+        name: String(item.name || item.fullName || item.full_name || item.displayName || uid).trim(),
+        password: pwd,
+        password_hash: phash,
+        genus_role: String(item.genus_role || item.role || item.type || 'Viewer').trim(),
+        active: item.active !== undefined ? Boolean(item.active) : (String(item.status || '').toLowerCase() !== 'disabled'),
+      });
+    };
+
+    const priorityKeys = [
+      'genus_users', 'genusUsers', 'genus_portal_users', 'genus_registered_users',
+      'portal_users', 'registeredUsers', 'registered_users', 'app_users', 'users', 'auth_users'
+    ];
+    const allKeys = [...new Set([...priorityKeys, ...Object.keys(localStorage)])];
+    for (const k of allKeys) {
+      if (/uppcl_live|1912_theme|1912_handoff/i.test(k)) continue;
+      let raw = '';
+      try { raw = localStorage.getItem(k) || ''; } catch (_) { continue; }
+      const tr = raw.trim();
+      if (!tr || (tr[0] !== '[' && tr[0] !== '{')) continue;
+      try {
+        const parsed = JSON.parse(tr);
+        if (Array.isArray(parsed)) {
+          parsed.forEach(tryAdd);
+        } else if (parsed && typeof parsed === 'object') {
+          if (Array.isArray(parsed.users)) parsed.users.forEach(tryAdd);
+          else if (Array.isArray(parsed.accounts)) parsed.accounts.forEach(tryAdd);
+          else {
+            Object.entries(parsed).forEach(([mk, mv]) => {
+              if (mv && typeof mv === 'object' && !Array.isArray(mv)) {
+                tryAdd(Object.assign({ user_id: mk }, mv));
+              }
+            });
+          }
+        }
+      } catch (_) {}
+    }
+    return found;
+  }
+
+  async function autoSyncSameOriginGenusUsers(manual = false) {
+    if (!isUserMasterAdmin() || OFFLINE_MODE || !AUTH_TOKEN) return;
+    const users = collectSameOriginGenusUsers();
+    if (!users.length) {
+      if (manual) showToast('No Genus Portal user list found in this browser localStorage yet. Configure Source URL or use genus_1912_autosync.js.');
+      return;
+    }
+    const fp = JSON.stringify(users);
+    if (!manual && fp === LAST_BROWSER_GENUS_FP) return;
+    try {
+      const res = await apiFetch('/api/genus/sync-users', {
+        method: 'POST',
+        body: JSON.stringify({ users, prune_missing: false })
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        LAST_BROWSER_GENUS_FP = fp;
+        const s = data.sync_summary || {};
+        if (manual || s.created || s.updated) {
+          showToast(`Auto-synced Genus Portal users: +${s.created||0} new, ~${s.updated||0} updated`);
+        }
+        if (document.getElementById('rightsModal').classList.contains('open')) {
+          RIGHTS_USERS_CACHE = data.users || [];
+          renderRightsTable();
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Real-time cross-tab auto-sync when Master Admin edits users on psxlabs.github.io/genus in another tab!
+  window.addEventListener('storage', () => {
+    if (isUserMasterAdmin()) autoSyncSameOriginGenusUsers(false);
+  });
+
   async function loadRightsModalData() {
     const box = document.getElementById('rightsUsersTableBox');
     box.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:0.78rem;">Loading registered Genus users...</div>';
     const iAmMaster = isUserMasterAdmin();
     document.getElementById('masterAddUserBox').style.display = iAmMaster ? 'block' : 'none';
+    document.getElementById('masterAutoSyncBox').style.display = iAmMaster ? 'block' : 'none';
     document.getElementById('masterBulkSyncBox').style.display = iAmMaster ? 'block' : 'none';
     try {
       const res = await apiFetch('/api/access-rights');
@@ -3536,6 +3672,7 @@
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
       RIGHTS_USERS_CACHE = data.users || [];
       if (data.genus_sync_key) document.getElementById('genusSyncKeyLbl').textContent = data.genus_sync_key;
+      if (data.auto_sync) populateAutoSyncUI(data.auto_sync);
       renderRightsTable();
     } catch (e) {
       box.innerHTML = `<div style="padding:14px;color:#ef4444;font-size:0.78rem;">${escHtml(e.message)}</div>`;
@@ -3561,6 +3698,36 @@
     const el = document.getElementById('genusSyncPanelInner');
     el.style.display = el.style.display === 'none' ? 'block' : 'none';
   });
+  document.getElementById('btnScanSameOriginNow').addEventListener('click', () => autoSyncSameOriginGenusUsers(true));
+  document.getElementById('btnSaveAutoSync').addEventListener('click', async () => {
+    try {
+      const payload = {
+        source_url: document.getElementById('asSourceUrlInp').value.trim(),
+        auth_header: document.getElementById('asAuthHdrInp').value.trim(),
+        interval_sec: parseInt(document.getElementById('asIntervalInp').value, 10) || 0,
+        prune_missing: document.getElementById('asPruneChk').checked,
+        run_now: Boolean(document.getElementById('asSourceUrlInp').value.trim()),
+      };
+      const res = await apiFetch('/api/genus/auto-sync-config', { method: 'POST', body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      populateAutoSyncUI(data);
+      document.getElementById('asAuthHdrInp').value = '';
+      if (Array.isArray(data.users)) { RIGHTS_USERS_CACHE = data.users; renderRightsTable(); }
+      showToast(data.last_message || 'Auto-Sync settings saved!');
+    } catch (e) { showToast('Auto-Sync error: ' + e.message); }
+  });
+  document.getElementById('btnRunAutoSyncNow').addEventListener('click', async () => {
+    try {
+      const res = await apiFetch('/api/genus/auto-sync-now', { method: 'POST', body: '{}' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      populateAutoSyncUI(data);
+      if (Array.isArray(data.users)) { RIGHTS_USERS_CACHE = data.users; renderRightsTable(); }
+      showToast(data.last_message || 'Synced Genus users!');
+    } catch (e) { showToast('Sync error: ' + e.message); }
+  });
+
   document.getElementById('btnCopySyncKey').addEventListener('click', () => {
     const k = document.getElementById('genusSyncKeyLbl').textContent.trim();
     if (k && k !== '—' && navigator.clipboard) {
