@@ -1388,7 +1388,7 @@
           <strong>2) Server Background Auto-Pull:</strong> Point to your Genus users Firebase RTDB / Supabase / GitHub JSON URL (or local file) so the Host PC syncs automatically even when your browser is closed.
         </div>
         <div style="display:grid;grid-template-columns:2fr 1.2fr 95px;gap:8px;margin-top:8px;">
-          <input type="text" id="asSourceUrlInp" class="input" placeholder="Genus Users Source URL (Firebase .json / Supabase / GitHub raw / local file)" />
+          <input type="text" id="asSourceUrlInp" class="input" placeholder="https://psxlabs.github.io/genus/vault.json (auto-configured)" />
           <input type="password" id="asAuthHdrInp" class="input" placeholder="Optional Auth Header (Bearer ... / apikey:...)" />
           <input type="number" id="asIntervalInp" class="input" min="0" max="3600" value="60" title="Auto-sync interval in seconds (0 = off)" placeholder="60s" />
         </div>
@@ -1419,6 +1419,7 @@
             <span style="font-size:0.72rem;font-family:var(--font-mono);color:var(--text-muted);">Genus Sync API Key: <strong id="genusSyncKeyLbl">—</strong></span>
             <div style="display:flex;gap:6px;">
               <button type="button" class="btn btn-sm" id="btnCopySyncKey">📋 Copy Sync Key</button>
+              <button type="button" class="btn btn-warn btn-sm" id="btnRotateSyncKey" title="Immediately invalidate the old X-Genus-Sync-Key and generate a new one">🔁 Rotate Key</button>
               <button type="button" class="btn btn-excel btn-sm" id="btnRunBulkSyncUsers">📥 Sync / Import Users</button>
             </div>
           </div>
@@ -3574,62 +3575,41 @@
 
   let LAST_BROWSER_GENUS_FP = '';
 
-  function collectSameOriginGenusUsers() {
-    const found = [];
-    const seen = new Set();
-    const tryAdd = item => {
-      if (!item || typeof item !== 'object') return;
-      const uid = String(item.user_id || item.userid || item.username || item.login || item.id || item.email || '').trim().toLowerCase().replace(/\s+/g, '');
-      const pwd = String(item.password || item.pass || item.pwd || item.pin || '').trim();
-      const phash = String(item.password_hash || item.passwordHash || item.passHash || item.hash || item.sha256 || '').trim();
-      if (!uid || uid.length < 2 || (!pwd && !phash) || seen.has(uid)) return;
-      seen.add(uid);
-      found.push({
-        user_id: uid,
-        name: String(item.name || item.fullName || item.full_name || item.displayName || uid).trim(),
-        password: pwd,
-        password_hash: phash,
-        genus_role: String(item.genus_role || item.role || item.type || 'Viewer').trim(),
-        active: item.active !== undefined ? Boolean(item.active) : (String(item.status || '').toLowerCase() !== 'disabled'),
-      });
-    };
+  const GENUS_VAULT_LS_KEY = 'kesco_tracker_enterprise_v8_livesync';
 
-    const priorityKeys = [
-      'genus_users', 'genusUsers', 'genus_portal_users', 'genus_registered_users',
-      'portal_users', 'registeredUsers', 'registered_users', 'app_users', 'users', 'auth_users'
-    ];
-    const allKeys = [...new Set([...priorityKeys, ...Object.keys(localStorage)])];
-    for (const k of allKeys) {
-      if (/uppcl_live|1912_theme|1912_handoff/i.test(k)) continue;
-      let raw = '';
-      try { raw = localStorage.getItem(k) || ''; } catch (_) { continue; }
-      const tr = raw.trim();
-      if (!tr || (tr[0] !== '[' && tr[0] !== '{')) continue;
-      try {
-        const parsed = JSON.parse(tr);
-        if (Array.isArray(parsed)) {
-          parsed.forEach(tryAdd);
-        } else if (parsed && typeof parsed === 'object') {
-          if (Array.isArray(parsed.users)) parsed.users.forEach(tryAdd);
-          else if (Array.isArray(parsed.accounts)) parsed.accounts.forEach(tryAdd);
-          else {
-            Object.entries(parsed).forEach(([mk, mv]) => {
-              if (mv && typeof mv === 'object' && !Array.isArray(mv)) {
-                tryAdd(Object.assign({ user_id: mk }, mv));
-              }
-            });
-          }
-        }
-      } catch (_) {}
+  function collectSameOriginGenusUsers() {
+    let raw = '';
+    try { raw = localStorage.getItem(GENUS_VAULT_LS_KEY) || ''; } catch (_) { return []; }
+    if (!raw.trim()) return [];
+    let vault;
+    try { vault = JSON.parse(raw); } catch (_) { return []; }
+    const list = Array.isArray(vault && vault.users) ? vault.users : [];
+    const out = [];
+    const seen = new Set();
+    for (const u of list) {
+      if (!u || typeof u !== 'object') continue;
+      const uid = String(u.id || u.user_id || '').trim().toLowerCase().replace(/\s+/g, '');
+      const phash = String(u.passwordHash || u.password_hash || '').trim();
+      if (!uid || uid.length < 2 || !phash || seen.has(uid)) continue;
+      seen.add(uid);
+      out.push({
+        user_id: uid,
+        name: String(u.name || uid).trim(),
+        password_hash: phash,
+        genus_role: String(u.role || 'USER').trim(),
+        isLocked: Boolean(u.isLocked),
+        active: !Boolean(u.isLocked),
+        allowedCardIds: Array.isArray(u.allowedCardIds) ? u.allowedCardIds : undefined,
+      });
     }
-    return found;
+    return out;
   }
 
   async function autoSyncSameOriginGenusUsers(manual = false) {
     if (!isUserMasterAdmin() || OFFLINE_MODE || !AUTH_TOKEN) return;
     const users = collectSameOriginGenusUsers();
     if (!users.length) {
-      if (manual) showToast('No Genus Portal user list found in this browser localStorage yet. Configure Source URL or use genus_1912_autosync.js.');
+      if (manual) showToast('No Genus vault found in this browser yet — Server Background Auto-Pull from vault.json is already active.');
       return;
     }
     const fp = JSON.stringify(users);
@@ -3644,7 +3624,7 @@
         LAST_BROWSER_GENUS_FP = fp;
         const s = data.sync_summary || {};
         if (manual || s.created || s.updated) {
-          showToast(`Auto-synced Genus Portal users: +${s.created||0} new, ~${s.updated||0} updated`);
+          showToast(`Auto-synced Genus vault users: +${s.created||0} new, ~${s.updated||0} updated`);
         }
         if (document.getElementById('rightsModal').classList.contains('open')) {
           RIGHTS_USERS_CACHE = data.users || [];
@@ -3654,9 +3634,11 @@
     } catch (_) {}
   }
 
-  // Real-time cross-tab auto-sync when Master Admin edits users on psxlabs.github.io/genus in another tab!
-  window.addEventListener('storage', () => {
-    if (isUserMasterAdmin()) autoSyncSameOriginGenusUsers(false);
+  // Real-time cross-tab auto-sync strictly scoped to the Genus vault key!
+  window.addEventListener('storage', e => {
+    if (e.key === GENUS_VAULT_LS_KEY && isUserMasterAdmin()) {
+      autoSyncSameOriginGenusUsers(false);
+    }
   });
 
   async function loadRightsModalData() {
@@ -3734,6 +3716,10 @@
       navigator.clipboard.writeText(k);
       showToast('Copied Genus Sync API Key');
     }
+  });
+  document.getElementById('btnRotateSyncKey').addEventListener('click', async () => {
+    if (!confirm('Rotate Genus Sync API Key? Any old key stops working immediately.')) return;
+    await runRightsAction({ action: 'rotate_sync_key' }, 'Sync Key rotated! Old key invalidated immediately.');
   });
   document.getElementById('btnSaveSingleUser').addEventListener('click', async () => {
     const uid = document.getElementById('newUidInp').value.trim();
@@ -3900,6 +3886,7 @@
           updateOperatorUI();
           await fetchLiveData(true);
           await fetchClosuresAnalytics(true);
+          if (isUserMasterAdmin()) autoSyncSameOriginGenusUsers(false);
           restartPolling();
           showToast(`Signed in from Genus Portal as ${CURRENT_USER.name} (${CURRENT_USER.role})`);
           return;
@@ -3910,7 +3897,11 @@
     if (serverAlive && AUTH_TOKEN) {
       await fetchLiveData(true);
       await fetchClosuresAnalytics(true);
-      if (AUTH_TOKEN) { restartPolling(); return; }
+      if (AUTH_TOKEN) {
+        if (isUserMasterAdmin()) autoSyncSameOriginGenusUsers(false);
+        restartPolling();
+        return;
+      }
     }
 
     await probeOfflineSources();
