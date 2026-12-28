@@ -1337,48 +1337,69 @@
 
 <!-- ADMIN ACCESS RIGHTS MANAGER MODAL -->
 <div class="modal-overlay" id="rightsModal" aria-hidden="true" style="z-index:170;">
-  <div class="modal-box" style="width:min(740px,96vw);max-height:90vh;">
-    <div class="modal-header">
+  <div class="modal-box" style="width:min(920px,97vw);max-height:92vh;">
+    <div class="modal-header" style="flex-wrap:nowrap;">
       <div>
-        <div class="modal-title">🛡️ Access Rights Manager (Admin / Closer / Viewer)</div>
-        <div class="modal-sub">Viewers remain read-only and are blocked server-side (HTTP 403) from running any Close command. Changes apply immediately.</div>
+        <div class="modal-title" id="rightsModalTitle">🛡️ Genus Users &amp; 1912 Access Rights Manager</div>
+        <div class="modal-sub" id="rightsModalSub">Strict per-user login: only registered psxlabs.github.io/genus users can sign in. Viewers are read-only (HTTP 403 on Close).</div>
       </div>
-      <button class="close-x" id="rightsModalX">✕</button>
+      <button class="close-x" id="rightsModalX" style="flex-shrink:0;">✕</button>
     </div>
     <div style="padding:16px 20px;overflow-y:auto;">
-      <div style="margin-bottom:12px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <span class="field-lbl" style="margin:0;">Recently Signed-In Teammates (1-Click Grant / Revoke)</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+        <span class="field-lbl" style="margin:0;">Registered Genus Portal Users (<span id="rightsUserCount">0</span>)</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input type="text" id="rightsSearchInp" class="input" style="width:200px;padding:5px 9px;" placeholder="🔍 Filter user ID / name..." />
           <button type="button" class="btn btn-sm" id="btnRefreshRights">🔄 Refresh</button>
         </div>
-        <div id="rightsRecentBox" style="border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:190px;background:var(--surface-2);"></div>
+      </div>
+      <div id="rightsUsersTableBox" style="border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:245px;background:var(--surface-2);"></div>
+
+      <div id="masterAddUserBox" style="display:none;margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);">
+        <div class="field-lbl" style="margin-top:0;color:#38bdf8;">👑 Master Admin — Add / Update Genus User Account</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-top:6px;">
+          <input type="text" id="newUidInp" class="input" placeholder="Unique User ID (e.g. deepak_s)" />
+          <input type="text" id="newNameInp" class="input" placeholder="Full Name (e.g. Deepak Shukla)" />
+          <input type="password" id="newPwdInp" class="input" placeholder="Personal Password (min 4)" />
+          <select id="newGenusRoleSel" class="select">
+            <option value="Viewer">Genus: Viewer</option>
+            <option value="Operator">Genus: Operator</option>
+            <option value="Admin">Genus: Admin</option>
+          </select>
+          <select id="new1912RoleSel" class="select">
+            <option value="Viewer" selected>1912: Viewer (Read-Only)</option>
+            <option value="Closer">1912: Closer (Edit/Close)</option>
+            <option value="Admin">1912: Admin (Close + Rights)</option>
+          </select>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:0.72rem;color:var(--text-muted);">Each user gets their own unique User ID &amp; personal password — zero same-name impersonation.</span>
+          <button type="button" class="btn btn-primary btn-sm" id="btnSaveSingleUser">➕ Save / Update User</button>
+        </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        <div>
-          <label class="field-lbl" for="rightsClosersTxt">Authorized Closers (Name or Genus ID, 1 per line)</label>
-          <textarea id="rightsClosersTxt" class="input" rows="5" placeholder="e.g.&#10;Pawan Singh&#10;Isha Chaturvedi"></textarea>
+      <div id="masterBulkSyncBox" style="display:none;margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="field-lbl" style="margin:0;color:#10b981;">📥 Bulk Sync / Import Users from psxlabs.github.io/genus</span>
+          <button type="button" class="btn btn-sm" id="btnToggleGenusSyncPanel">Show / Hide Import</button>
         </div>
-        <div>
-          <label class="field-lbl" for="rightsAdminsTxt">Admins (Close + Manage Rights, 1 per line)</label>
-          <textarea id="rightsAdminsTxt" class="input" rows="5" placeholder="e.g.&#10;Pawan Singh"></textarea>
+        <div id="genusSyncPanelInner" style="display:none;margin-top:8px;">
+          <div style="font-size:0.73rem;color:var(--text-muted);margin-bottom:6px;">
+            Paste JSON array or CSV lines (<code style="font-family:var(--font-mono)">user_id,full_name,password,genus_role</code>). All newly synced Genus users default to <strong>Viewer (Read-Only)</strong> on /1912 until Master Admin grants Closer or Admin rights.
+          </div>
+          <textarea id="genusBulkUsersTxt" class="input" rows="3" placeholder="deepak_s,Deepak Shukla,Deepak@123,Viewer&#10;isha_c,Isha Chaturvedi,Isha@123,Operator"></textarea>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:0.72rem;font-family:var(--font-mono);color:var(--text-muted);">Genus Sync API Key: <strong id="genusSyncKeyLbl">—</strong></span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-sm" id="btnCopySyncKey">📋 Copy Sync Key</button>
+              <button type="button" class="btn btn-excel btn-sm" id="btnRunBulkSyncUsers">📥 Sync / Import Users</button>
+            </div>
+          </div>
         </div>
-      </div>
-
-      <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);">
-        <label class="field-lbl" for="rightsViewerPwdInp" style="margin-top:0;">Optional Separate Viewer-Only Password <span id="rightsViewerPwdStatus" style="font-weight:600;color:#10b981;"></span></label>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <input type="text" id="rightsViewerPwdInp" class="input" style="flex:1;min-width:200px;" placeholder="Leave blank to keep unchanged, or type a dedicated read-only Viewer password" />
-          <label style="display:inline-flex;align-items:center;gap:5px;font-size:0.75rem;font-weight:600;cursor:pointer;">
-            <input type="checkbox" id="rightsClearViewerPwdChk" /> Clear Viewer Password
-          </label>
-        </div>
-        <div style="font-size:0.72rem;color:var(--text-muted);margin-top:4px;">Anyone signing in with the Viewer-Only Password is strictly locked as Read-Only Viewer even if they type an Admin or Closer name.</div>
       </div>
 
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
         <button type="button" class="btn" id="rightsCancelBtn">Close</button>
-        <button type="button" class="btn btn-primary" id="rightsSaveBtn">💾 Save Access Rights</button>
       </div>
     </div>
   </div>
@@ -1402,11 +1423,11 @@
       <input type="text" id="authApiUrl" class="input" placeholder="https://..." />
     </div>
 
-    <label class="field-lbl" for="authUserName">Operator Name / Genus Login ID</label>
-    <input type="text" id="authUserName" class="input" placeholder="e.g. Pawan Singh (auto-filled from Genus Portal)" autocomplete="username" />
+    <label class="field-lbl" for="authUserName">Genus User ID (Unique Login)</label>
+    <input type="text" id="authUserName" class="input" placeholder="e.g. pawan, deepak_s (registered on Genus Portal)" autocomplete="username" />
 
-    <label class="field-lbl" for="authPassword">Access Password</label>
-    <input type="password" id="authPassword" class="input" placeholder="Enter access password" autocomplete="current-password" />
+    <label class="field-lbl" for="authPassword">Personal Password</label>
+    <input type="password" id="authPassword" class="input" placeholder="Enter your personal Genus password" autocomplete="current-password" />
 
     <div class="auth-err" id="authErr"></div>
 
@@ -1861,6 +1882,9 @@
   function isUserAdmin() {
     return Boolean(!OFFLINE_MODE && CURRENT_USER && CURRENT_USER.is_admin);
   }
+  function isUserMasterAdmin() {
+    return Boolean(!OFFLINE_MODE && CURRENT_USER && CURRENT_USER.is_master_admin);
+  }
 
   function applyPermissionsUI() {
     const allowClose = canUserClose();
@@ -1892,14 +1916,14 @@
     const lbl = document.getElementById('closeSubmittingAsLbl');
     if (CURRENT_USER && CURRENT_USER.name) {
       const role = CURRENT_USER.role || 'Viewer';
-      const icon = role === 'Admin' ? '🛡️' : (role === 'Closer' ? '✅' : '👁');
+      const icon = role === 'Master Admin' ? '👑' : (role === 'Admin' ? '🛡️' : (role === 'Closer' ? '✅' : '👁'));
       const roleLbl = role === 'Viewer' ? 'Viewer (Read-Only)' : role;
       pill.textContent = `${icon} ${CURRENT_USER.name} • ${roleLbl}`;
       if (role === 'Viewer') {
         pill.style.background = 'rgba(148,163,184,0.16)';
         pill.style.color = '#cbd5e1';
         pill.style.borderColor = 'rgba(148,163,184,0.35)';
-      } else if (role === 'Admin') {
+      } else if (role === 'Master Admin' || role === 'Admin') {
         pill.style.background = 'rgba(99,102,241,0.22)';
         pill.style.color = '#a5b4fc';
         pill.style.borderColor = 'rgba(99,102,241,0.45)';
@@ -2086,7 +2110,7 @@
     document.getElementById('authApiUrl').value = '';
     const uInp = document.getElementById('authUserName');
     const banner = document.getElementById('genusDetectedBanner');
-    const preName = (CURRENT_USER && CURRENT_USER.name) || (DETECTED_GENUS_USER && DETECTED_GENUS_USER.name) || localStorage.getItem('uppcl_operator_name') || '';
+    const preName = (CURRENT_USER && CURRENT_USER.user_id) || (DETECTED_GENUS_USER && (DETECTED_GENUS_USER.id || DETECTED_GENUS_USER.name)) || localStorage.getItem('uppcl_operator_id') || '';
     uInp.value = preName;
     if (DETECTED_GENUS_USER && DETECTED_GENUS_USER.source === 'Genus Portal') {
       banner.textContent = `✓ Genus Portal Identity Detected: ${DETECTED_GENUS_USER.name}` + (DETECTED_GENUS_USER.id ? ` (${DETECTED_GENUS_USER.id})` : '');
@@ -2136,9 +2160,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           password: pwd,
+          user_id: userName,
           user_name: userName,
-          user_id: fromGenus ? (DETECTED_GENUS_USER.id || '') : '',
-          role: fromGenus ? (DETECTED_GENUS_USER.role || 'Operator') : 'Operator',
           source: fromGenus ? 'Genus Portal' : 'Direct',
         })
       });
@@ -2150,7 +2173,7 @@
       AUTH_TOKEN = data.token;
       CURRENT_USER = data.user || { name: userName, id: '', role: 'Operator', source: fromGenus ? 'Genus Portal' : 'Direct' };
       localStorage.setItem('uppcl_live_token', AUTH_TOKEN);
-      localStorage.setItem('uppcl_operator_name', userName);
+      localStorage.setItem('uppcl_operator_id', CURRENT_USER.user_id || userName);
       OFFLINE_MODE = false;
       updateOperatorUI();
       closeAuthOverlay();
@@ -3417,56 +3440,103 @@
     document.getElementById('closeRemarksTxt').value = ch.textContent;
   }));
   document.getElementById('closeSubmitBtn').addEventListener('click', submitCloseRequest);
+  let RIGHTS_USERS_CACHE = [];
+
+  function renderRightsTable() {
+    const box = document.getElementById('rightsUsersTableBox');
+    const q = (document.getElementById('rightsSearchInp')?.value || '').trim().toLowerCase();
+    const list = q
+      ? RIGHTS_USERS_CACHE.filter(u => [u.user_id, u.name, u.genus_role, u.role_1912].join(' ').toLowerCase().includes(q))
+      : RIGHTS_USERS_CACHE;
+    document.getElementById('rightsUserCount').textContent = list.length;
+
+    if (!list.length) {
+      box.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:0.78rem;">No matching registered Genus users.</div>';
+      return;
+    }
+
+    const iAmMaster = isUserMasterAdmin();
+    box.innerHTML = `<table>
+      <thead><tr><th>User ID</th><th>Full Name</th><th>Genus Role</th><th>1912 Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr></thead>
+      <tbody>${list.map(u => {
+        const r = u.role_1912 || 'Viewer';
+        const rBadge = r === 'Master Admin' ? 'b-unc' : (r === 'Admin' ? 'b-om' : (r === 'Closer' ? 'b-net' : 'b-bill'));
+        const stBadge = u.active ? '<span class="badge b-sla-ok">Active</span>' : '<span class="badge b-sla-bad">Disabled</span>';
+        let btns = '';
+        if (r === 'Master Admin') {
+          btns = '<span style="font-size:0.72rem;color:var(--text-muted);">👑 Master Admin (Protected)</span>';
+          if (iAmMaster) btns += ` <button type="button" class="btn btn-sm r-reset-pwd" data-uid="${escHtml(u.user_id)}">🔑 Change My Pass</button>`;
+        } else {
+          if (r === 'Viewer') {
+            btns += `<button type="button" class="btn btn-sm btn-excel r-set-role" data-uid="${escHtml(u.user_id)}" data-role="Closer">Grant Close Right</button>`;
+            if (iAmMaster) btns += ` <button type="button" class="btn btn-sm btn-primary r-set-role" data-uid="${escHtml(u.user_id)}" data-role="Admin">Make 1912 Admin</button>`;
+          } else if (r === 'Closer') {
+            btns += `<button type="button" class="btn btn-sm btn-danger r-set-role" data-uid="${escHtml(u.user_id)}" data-role="Viewer">Revoke &rarr; Viewer</button>`;
+            if (iAmMaster) btns += ` <button type="button" class="btn btn-sm btn-primary r-set-role" data-uid="${escHtml(u.user_id)}" data-role="Admin">Make 1912 Admin</button>`;
+          } else if (r === 'Admin') {
+            if (iAmMaster) {
+              btns += `<button type="button" class="btn btn-sm btn-warn r-set-role" data-uid="${escHtml(u.user_id)}" data-role="Closer">Demote &rarr; Closer</button>`;
+              btns += ` <button type="button" class="btn btn-sm btn-danger r-set-role" data-uid="${escHtml(u.user_id)}" data-role="Viewer">Revoke &rarr; Viewer</button>`;
+            } else {
+              btns = '<span style="font-size:0.71rem;color:var(--text-muted);">Managed by Master Admin</span>';
+            }
+          }
+          if (iAmMaster) {
+            btns += ` <button type="button" class="btn btn-sm r-reset-pwd" data-uid="${escHtml(u.user_id)}" title="Reset password">🔑</button>`;
+            btns += ` <button type="button" class="btn btn-sm r-toggle-act" data-uid="${escHtml(u.user_id)}" data-act="${u.active ? 'disable_user' : 'enable_user'}" title="${u.active ? 'Disable account' : 'Enable account'}">${u.active ? '🚫' : '✅'}</button>`;
+          }
+        }
+        return `<tr>
+          <td style="font-family:var(--font-mono);font-weight:700;">${escHtml(u.user_id)}</td>
+          <td style="font-weight:700;">${escHtml(u.name)}</td>
+          <td style="font-size:0.73rem;color:var(--text-muted);">${escHtml(u.genus_role || 'Viewer')}</td>
+          <td><span class="badge ${rBadge}">${escHtml(r)}</span></td>
+          <td>${stBadge}</td>
+          <td style="font-size:0.72rem;white-space:nowrap;color:var(--text-muted);">${escHtml(u.last_seen || 'Never')}</td>
+          <td style="white-space:nowrap;">${btns}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`;
+
+    box.querySelectorAll('.r-set-role').forEach(b => b.addEventListener('click', async () => {
+      await runRightsAction({ action: 'set_role', user_id: b.dataset.uid, role_1912: b.dataset.role }, `Updated ${b.dataset.uid} -> ${b.dataset.role}`);
+    }));
+    box.querySelectorAll('.r-toggle-act').forEach(b => b.addEventListener('click', async () => {
+      await runRightsAction({ action: b.dataset.act, user_id: b.dataset.uid }, `Updated status for ${b.dataset.uid}`);
+    }));
+    box.querySelectorAll('.r-reset-pwd').forEach(b => b.addEventListener('click', async () => {
+      const np = prompt(`Enter new personal password for user "${b.dataset.uid}" (min 4 chars):`);
+      if (!np) return;
+      await runRightsAction({ action: 'reset_password', user_id: b.dataset.uid, password: np }, `Password updated for ${b.dataset.uid}`);
+    }));
+  }
+
+  async function runRightsAction(payload, okMsg) {
+    try {
+      const res = await apiFetch('/api/access-rights', { method: 'POST', body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      showToast(okMsg);
+      RIGHTS_USERS_CACHE = data.users || [];
+      if (data.genus_sync_key) document.getElementById('genusSyncKeyLbl').textContent = data.genus_sync_key;
+      renderRightsTable();
+      await fetchLiveData(true);
+    } catch (e) { showToast('Error: ' + e.message); }
+  }
+
   async function loadRightsModalData() {
-    const box = document.getElementById('rightsRecentBox');
-    box.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:0.78rem;">Loading access rights...</div>';
+    const box = document.getElementById('rightsUsersTableBox');
+    box.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:0.78rem;">Loading registered Genus users...</div>';
+    const iAmMaster = isUserMasterAdmin();
+    document.getElementById('masterAddUserBox').style.display = iAmMaster ? 'block' : 'none';
+    document.getElementById('masterBulkSyncBox').style.display = iAmMaster ? 'block' : 'none';
     try {
       const res = await apiFetch('/api/access-rights');
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      document.getElementById('rightsClosersTxt').value = (data.authorized_closers || []).join('\n');
-      document.getElementById('rightsAdminsTxt').value = (data.admins || []).join('\n');
-      document.getElementById('rightsViewerPwdInp').value = '';
-      document.getElementById('rightsClearViewerPwdChk').checked = false;
-      document.getElementById('rightsViewerPwdStatus').textContent = data.has_viewer_password ? '(Active)' : '(Not Set)';
-
-      const recent = data.recent_users || [];
-      if (!recent.length) {
-        box.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:0.78rem;">No teammates have signed in during this server session yet. You can pre-add names/IDs below.</div>';
-      } else {
-        box.innerHTML = `<table>
-          <thead><tr><th>User</th><th>Source</th><th>Role</th><th>Last Seen</th><th>Quick Action</th></tr></thead>
-          <tbody>${recent.map(u => {
-            const roleBadge = u.role === 'Admin' ? 'b-unc' : (u.role === 'Closer' ? 'b-net' : 'b-bill');
-            const btns = u.force_viewer
-              ? '<span style="font-size:0.71rem;color:var(--text-muted);">Signed in with Viewer Password</span>'
-              : (u.can_close
-                ? `<button type="button" class="btn btn-sm btn-danger rights-qact" data-act="revoke_closer" data-tgt="${escHtml(u.name)}">Revoke &rarr; Viewer</button>`
-                : `<button type="button" class="btn btn-sm btn-excel rights-qact" data-act="grant_closer" data-tgt="${escHtml(u.name)}">Grant Close Right</button>`) +
-                (u.role !== 'Admin' ? ` <button type="button" class="btn btn-sm rights-qact" data-act="grant_admin" data-tgt="${escHtml(u.name)}">Make Admin</button>` : '');
-            return `<tr>
-              <td><strong>${escHtml(u.name)}</strong>${u.id ? ` <span style="font-size:0.7rem;color:var(--text-muted)">(${escHtml(u.id)})</span>` : ''}</td>
-              <td style="font-size:0.73rem">${escHtml(u.source)}</td>
-              <td><span class="badge ${roleBadge}">${escHtml(u.role)}</span></td>
-              <td style="font-size:0.72rem;white-space:nowrap;color:var(--text-muted)">${escHtml((u.last_seen||'').slice(11,19))}</td>
-              <td style="white-space:nowrap">${btns}</td>
-            </tr>`;
-          }).join('')}</tbody>
-        </table>`;
-        box.querySelectorAll('.rights-qact').forEach(b => b.addEventListener('click', async () => {
-          try {
-            const r = await apiFetch('/api/access-rights', {
-              method: 'POST',
-              body: JSON.stringify({ action: b.dataset.act, target: b.dataset.tgt })
-            });
-            const d = await r.json();
-            if (!r.ok || !d.ok) throw new Error(d.error || 'Failed');
-            showToast(`Updated rights for ${b.dataset.tgt}`);
-            await loadRightsModalData();
-            await fetchLiveData(true);
-          } catch (err) { showToast('Error: ' + err.message); }
-        }));
-      }
+      RIGHTS_USERS_CACHE = data.users || [];
+      if (data.genus_sync_key) document.getElementById('genusSyncKeyLbl').textContent = data.genus_sync_key;
+      renderRightsTable();
     } catch (e) {
       box.innerHTML = `<div style="padding:14px;color:#ef4444;font-size:0.78rem;">${escHtml(e.message)}</div>`;
     }
@@ -3483,25 +3553,62 @@
 
   document.getElementById('btnManageRights').addEventListener('click', openRightsModal);
   document.getElementById('btnRefreshRights').addEventListener('click', loadRightsModalData);
+  document.getElementById('rightsSearchInp').addEventListener('input', renderRightsTable);
   document.getElementById('rightsModalX').addEventListener('click', closeRightsModal);
   document.getElementById('rightsCancelBtn').addEventListener('click', closeRightsModal);
   document.getElementById('rightsModal').addEventListener('click', e => { if (e.target.id === 'rightsModal') closeRightsModal(); });
-  document.getElementById('rightsSaveBtn').addEventListener('click', async () => {
-    const payload = {
-      authorized_closers: document.getElementById('rightsClosersTxt').value,
-      admins: document.getElementById('rightsAdminsTxt').value,
-    };
-    const vp = document.getElementById('rightsViewerPwdInp').value.trim();
-    if (document.getElementById('rightsClearViewerPwdChk').checked) payload.viewer_password = '';
-    else if (vp) payload.viewer_password = vp;
+  document.getElementById('btnToggleGenusSyncPanel').addEventListener('click', () => {
+    const el = document.getElementById('genusSyncPanelInner');
+    el.style.display = el.style.display === 'none' ? 'block' : 'none';
+  });
+  document.getElementById('btnCopySyncKey').addEventListener('click', () => {
+    const k = document.getElementById('genusSyncKeyLbl').textContent.trim();
+    if (k && k !== '—' && navigator.clipboard) {
+      navigator.clipboard.writeText(k);
+      showToast('Copied Genus Sync API Key');
+    }
+  });
+  document.getElementById('btnSaveSingleUser').addEventListener('click', async () => {
+    const uid = document.getElementById('newUidInp').value.trim();
+    const nm = document.getElementById('newNameInp').value.trim();
+    const pw = document.getElementById('newPwdInp').value;
+    const gr = document.getElementById('newGenusRoleSel').value;
+    const r19 = document.getElementById('new1912RoleSel').value;
+    if (!uid) { showToast('Enter a unique User ID.'); return; }
+    await runRightsAction(
+      { action: 'upsert_user', user_id: uid, name: nm || uid, password: pw, genus_role: gr, role_1912: r19, active: true },
+      `Saved user ${uid} (${r19})`
+    );
+    document.getElementById('newUidInp').value = '';
+    document.getElementById('newNameInp').value = '';
+    document.getElementById('newPwdInp').value = '';
+  });
+  document.getElementById('btnRunBulkSyncUsers').addEventListener('click', async () => {
+    const raw = (document.getElementById('genusBulkUsersTxt').value || '').trim();
+    if (!raw) { showToast('Paste Genus users JSON or CSV lines first.'); return; }
+    let users = [];
     try {
-      const res = await apiFetch('/api/access-rights', { method: 'POST', body: JSON.stringify(payload) });
+      if (raw.startsWith('[') || raw.startsWith('{')) {
+        const parsed = JSON.parse(raw);
+        users = Array.isArray(parsed) ? parsed : (parsed.users || [parsed]);
+      } else {
+        raw.split(/\r?\n/).forEach(line => {
+          const parts = line.split(',').map(s => s.trim());
+          if (parts.length >= 3 && parts[0] && parts[0].toLowerCase() !== 'user_id') {
+            users.push({ user_id: parts[0], name: parts[1] || parts[0], password: parts[2], genus_role: parts[3] || 'Viewer', role_1912: parts[4] || 'Viewer' });
+          }
+        });
+      }
+      if (!users.length) throw new Error('No valid users found.');
+      const res = await apiFetch('/api/access-rights', { method: 'POST', body: JSON.stringify({ action: 'bulk_sync', users }) });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      showToast('Access rights saved & enforced immediately!');
-      await loadRightsModalData();
-      await fetchLiveData(true);
-    } catch (e) { showToast('Error: ' + e.message); }
+      RIGHTS_USERS_CACHE = data.users || [];
+      renderRightsTable();
+      const s = data.sync_summary || {};
+      showToast(`Genus Sync OK: ${s.created||0} created, ${s.updated||0} updated, ${s.skipped||0} skipped`);
+      document.getElementById('genusBulkUsersTxt').value = '';
+    } catch (e) { showToast('Import error: ' + e.message); }
   });
 
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeRightsModal(); closeCloseModal(); closeModal(); } });
@@ -3605,6 +3712,33 @@
       const res = await fetch(`${API_BASE}/api/health`, { cache: 'no-store' });
       serverAlive = res.ok;
     } catch (_) {}
+
+    // 1. Check for one-time verified SSO handoff ticket from psxlabs.github.io/genus (#sso=...)
+    const hashP = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+    const ssoTicket = hashP.get('sso');
+    if (ssoTicket && serverAlive) {
+      try { window.history.replaceState(null, '', window.location.pathname); } catch (_) {}
+      try {
+        const sRes = await fetch(`${API_BASE}/api/login-sso`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ticket: ssoTicket })
+        });
+        const sData = await sRes.json();
+        if (sRes.ok && sData.token) {
+          AUTH_TOKEN = sData.token;
+          CURRENT_USER = sData.user;
+          localStorage.setItem('uppcl_live_token', AUTH_TOKEN);
+          localStorage.setItem('uppcl_operator_id', CURRENT_USER.user_id || '');
+          updateOperatorUI();
+          await fetchLiveData(true);
+          await fetchClosuresAnalytics(true);
+          restartPolling();
+          showToast(`Signed in from Genus Portal as ${CURRENT_USER.name} (${CURRENT_USER.role})`);
+          return;
+        }
+      } catch (_) {}
+    }
 
     if (serverAlive && AUTH_TOKEN) {
       await fetchLiveData(true);
